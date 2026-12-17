@@ -1,4 +1,4 @@
-import ReconnectingWebSocket from "reconnecting-websocket"
+1import ReconnectingWebSocket from "reconnecting-websocket"
 import { ThemeProvider } from '@mui/material/styles'
 import CssBaseline from '@mui/material/CssBaseline'
 import { CircularProgress } from '@mui/material'
@@ -19,7 +19,7 @@ async function getGGELanguageFile(lang) {
   }
   catch (e) {
     console.warn(e)
-    if(lang == "en")
+    if(lang === "en")
       return
 
     langFile = await (await fetch(`//${window.location.hostname}:${settings.port ?? window.location.port}/ggeProxyEmpire5/config/languages/${languages.en}/en.json`)).json()
