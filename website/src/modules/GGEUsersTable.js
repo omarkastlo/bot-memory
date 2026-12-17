@@ -116,7 +116,7 @@ function Resources({ __, openResources: resources, languageCode }) {
         }
     }
     for (const key in resources) {
-        if ([, 0, null].includes(resources[key])) {
+        if ([undefined, 0, null].includes(resources[key])) {
             delete resources[key]
             continue
         }
