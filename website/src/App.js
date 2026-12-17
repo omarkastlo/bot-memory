@@ -1,4 +1,4 @@
-1import ReconnectingWebSocket from "reconnecting-websocket"
+import ReconnectingWebSocket from "reconnecting-websocket"
 import { ThemeProvider } from '@mui/material/styles'
 import CssBaseline from '@mui/material/CssBaseline'
 import { CircularProgress } from '@mui/material'
