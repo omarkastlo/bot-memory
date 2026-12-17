@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0f1117" />
+    <title>Sign up — GGE Bot</title>
+    <link rel="stylesheet" href="css/index.css">
+    <script src="js/signup.js" defer></script>
+</head>
+<body>
+    <div class="front-panel-anchor">
+        <div class="front-panel">
+            <div class="banner">
+                <a href="signin.html">Login</a>
+            </div>
+            <img src="logo192.png" class="ashes-logo" alt="GGE Bot">
+            <h1 class="auth-title">Create account</h1>
+            <p class="auth-subtitle">You need a signup token from your host</p>
+            <form id="signup-form">
+                <div class="input-field-container">
+                    <div class="login-info-banner" id="login-info-banner"></div>
+                    <li><input type="text" class="input-field" id="username" placeholder="Username" autocomplete="username"></li>
+                    <li><input type="password" class="input-field" id="password" placeholder="Password" autocomplete="new-password"></li>
+                    <li><input type="password" class="input-field" id="token" placeholder="Signup token" autocomplete="off"></li>
+                    <li><button type="submit" class="signin-signout">Sign up</button></li>
+                </div>
+            </form>
+        </div>
+    </div>
+</body>
+</html>
