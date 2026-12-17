@@ -1,0 +1,13 @@
+{
+    "webPort" : "3002",
+    "fontPath" : "",
+    "privateKey" : "",
+    "cert" : "",
+    "signupToken" : "CHANGE_ME",
+    "discordToken" : "",
+    "discordClientId" : "",
+    "discordClientSecret" : "",
+    "timeoutMultiplier" : 1,
+    "secondsTillRestartBot" : 10,
+    "debug" : false
+}
