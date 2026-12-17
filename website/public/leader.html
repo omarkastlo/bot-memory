@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eagles Bot — Leader</title>
+<link rel="icon" href="/favicon.ico">
+<style>
+  :root{--bg:#0a0d1a;--card:#111632;--line:#232a52;--text:#e8ebff;--mute:#8b93c4;--accent:#7c8cff;--ok:#34d399;--bad:#f87171;--warn:#fbbf24;--gold:#f5c451}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 80% -10%,#161c44 0,var(--bg) 60%);color:var(--text);font-family:system-ui,"Segoe UI",Tahoma,Arial,sans-serif;min-height:100vh}
+  header{display:flex;align-items:center;gap:14px;padding:14px 22px;border-bottom:1px solid var(--line);background:rgba(10,13,26,.8);backdrop-filter:blur(12px);position:sticky;top:0;z-index:5}
+  header img{width:42px;height:42px;border-radius:12px}
+  header h1{margin:0;font-size:18px} header small{color:var(--mute);display:block;font-size:12px}
+  .sp{flex:1}
+  main{max-width:1100px;margin:0 auto;padding:22px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:18px}
+  h2{margin:0 0 8px;font-size:16px}
+  p{margin:0;color:var(--mute);font-size:14px;line-height:1.7}
+  button{background:var(--accent);color:#0a0d1a;border:0;border-radius:10px;padding:9px 14px;font-weight:700;cursor:pointer;font-size:13px;font-family:inherit}
+  button.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
+  button.bad{background:transparent;color:var(--bad);border:1px solid #6b2a2a}
+  button.gold{background:var(--gold);color:#2b1d00}
+  button.small{padding:6px 10px;font-size:12px}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  a{text-decoration:none}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .msg{min-height:20px;font-size:13px;margin:0 0 12px}
+  .msg.err{color:var(--bad)} .msg.ok{color:var(--ok)}
+  .banner{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-color:#5b4a16;background:linear-gradient(135deg,rgba(245,196,81,.12),transparent 70%),var(--card)}
+  .banner.none{border-color:var(--line);background:var(--card)}
+  .crown{font-size:30px;line-height:1}
+  .banner b{font-size:18px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+  .acc{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}
+  .acc.leader{border-color:var(--gold);box-shadow:0 0 0 1px rgba(245,196,81,.25),0 8px 26px rgba(245,196,81,.08)}
+  .acc .top{display:flex;align-items:center;gap:10px}
+  .acc .name{font-weight:800;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+  .pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;border:1px solid var(--line);white-space:nowrap}
+  .pill.on{color:var(--ok);border-color:#15664b} .pill.off{color:var(--mute)}
+  .pill.gold{color:var(--gold);border-color:#7a6220;background:#2a220c}
+  .pill.warn{color:var(--warn);border-color:#6b5316}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;min-height:26px}
+  .chip{font-size:12px;padding:3px 9px;border-radius:8px;border:1px solid #3a4590;color:#a9b4ff;background:#10163a}
+  .chip.more{color:var(--mute);border-color:var(--line);background:transparent}
+  .none-txt{color:var(--mute);font-size:12px}
+  .foot{display:flex;align-items:center;gap:8px;margin-top:auto}
+  .empty{color:var(--mute);padding:28px;text-align:center}
+  .hide{display:none!important}
+  /* plugin editor */
+  .editor{padding:0;overflow:hidden}
+  .ed-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 18px;border-bottom:1px solid var(--line)}
+  .ed-head h2{margin:0}
+  .ed-head small{color:var(--mute);font-size:12px;flex-basis:100%}
+  .ed-body{display:flex;min-height:380px;max-height:62vh}
+  .ed-list{width:40%;min-width:250px;border-inline-end:1px solid var(--line);display:flex;flex-direction:column;background:rgba(0,0,0,.18)}
+  .ed-list input[type=search]{margin:10px;width:calc(100% - 20px)}
+  .ed-items{overflow:auto;flex:1;padding:0 6px 8px}
+  .pi{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:10px;cursor:pointer;font-size:14px}
+  .pi:hover{background:rgba(124,140,255,.08)} .pi.sel{background:rgba(124,140,255,.16)}
+  .pi .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pi .dot{width:8px;height:8px;border-radius:50%;background:var(--line)} .pi .dot.on{background:var(--ok)}
+  .ed-opts{flex:1;overflow:auto;padding:18px}
+  .ed-opts .ph{color:var(--mute);text-align:center;margin-top:60px;font-size:14px}
+  .ed-opts h3{margin:0 0 12px;font-size:15px}
+  .opt{margin:10px 0}
+  .opt label.l{display:block;color:var(--mute);font-size:12px;margin-bottom:4px}
+  .opt.lbl{font-weight:700;color:#a9b4ff;font-size:13px;border-bottom:1px solid var(--line);padding-bottom:6px;margin-top:18px}
+  .opt.chk label{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
+  .opt input[type=text],.opt input[type=time],.opt select{width:100%;background:#0b1030;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px 11px;font-size:14px;font-family:inherit}
+  .opt input[type=range]{width:calc(100% - 50px);vertical-align:middle}
+  .opt table{width:100%;border-collapse:collapse} .opt td,.opt th{padding:6px;border-bottom:1px solid var(--line);font-size:13px}
+  .ed-foot{display:flex;align-items:center;gap:10px;padding:12px 18px;border-top:1px solid var(--line)}
+  .dirty{color:var(--warn);font-size:12px}
+  input[type=search]{background:#0b1030;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px 11px;font-size:14px;font-family:inherit}
+  @media(max-width:720px){.ed-body{flex-direction:column;max-height:none}.ed-list{width:100%;border-inline-end:0;border-bottom:1px solid var(--line);max-height:280px}}
+</style>
+</head>
+<body>
+<header>
+  <img src="/eagle-logo.svg" alt="" onerror="this.style.display='none'">
+  <div><h1>Eagles Bot</h1><small id="subtitle"></small></div>
+  <div class="sp"></div>
+  <a href="/index.html"><button class="ghost small" id="back"></button></a>
+</header>
+
+<main>
+  <div class="card">
+    <h2 id="howTitle"></h2>
+    <p id="howText"></p>
+  </div>
+
+  <div id="msg" class="msg"></div>
+
+  <div id="banner" class="card banner none">
+    <div class="crown">👑</div>
+    <div>
+      <div id="bannerLabel" style="color:var(--mute);font-size:12px"></div>
+      <b id="bannerName"></b>
+    </div>
+    <div class="sp"></div>
+    <button class="small" id="syncBtn"></button>
+    <button class="bad small" id="clearBtn"></button>
+  </div>
+
+  <div id="editor" class="card editor hide">
+    <div class="ed-head">
+      <h2 id="edTitle"></h2>
+      <div class="sp"></div>
+      <small id="edHint"></small>
+    </div>
+    <div class="ed-body">
+      <div class="ed-list">
+        <input type="search" id="edSearch">
+        <div class="ed-items" id="edItems"></div>
+      </div>
+      <div class="ed-opts" id="edOpts"></div>
+    </div>
+    <div class="ed-foot">
+      <button id="edSave"></button>
+      <button class="ghost" id="edDiscard"></button>
+      <span class="dirty hide" id="edDirty"></span>
+    </div>
+  </div>
+
+  <div id="list" class="grid"></div>
+</main>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s)
+  const getCookie = n => (document.cookie.split('; ').find(c => c.startsWith(n + '=')) || '').split('=')[1]
+  const uuid = getCookie('uuid') || ''
+  const lang = (getCookie('lang') || 'ar').slice(0, 2) === 'ar' ? 'ar' : 'en'
+
+  const T = {
+    ar: {
+      subtitle: 'ليدر الحسابات', back: 'اللوحة الرئيسية',
+      howTitle: 'إزاي الليدر بيشتغل؟',
+      howText: 'اختار حساب واحد يكون الليدر. أي إضافات بتفعّلها أو بتعدّلها في حساب الليدر بتتنسخ تلقائيًا على كل الحسابات التانية (حتى لو شغّالة). إعدادات الإضافات في الحسابات التابعة بترجع دايمًا لإعدادات الليدر.',
+      leaderNow: 'الليدر الحالي', noLeader: 'مفيش ليدر محدد', noLeaderHint: 'اختار حساب من تحت علشان يبقى هو القائد.',
+      sync: 'مزامنة الآن', clear: 'إلغاء الليدر',
+      setLeader: 'تعيين كليدر', isLeader: 'الليدر', follower: 'تابع',
+      running: 'يعمل', stopped: 'متوقف', inSync: 'متزامن', outSync: 'غير متزامن',
+      noPlugins: 'مفيش إضافات مفعّلة', more: n => `+${n} كمان`,
+      confirmSet: (name, n) => `هتعيّن "${name}" كليدر.\n\nإضافات ${n} حساب هتتستبدل بإضافات "${name}".\nنسخة احتياطية من الإعدادات القديمة هتتحفظ في leader-backup.jsonl.\n\nتكمّل؟`,
+      confirmSetNone: name => `هتعيّن "${name}" كليدر. باقي الحسابات هتتبع إضافاته. تكمّل؟`,
+      confirmClear: 'هتلغي الليدر؟ الحسابات هتفضل بإعداداتها الحالية وكل حساب هيبقى مستقل تاني.',
+      doneSet: n => `تم تعيين الليدر ✅ — اتحدّث ${n} حساب.`, doneSync: n => n ? `تمت المزامنة ✅ — اتحدّث ${n} حساب.` : 'كل الحسابات متزامنة بالفعل ✅',
+      doneClear: 'تم إلغاء الليدر.', noAccounts: 'مفيش حسابات لسه. ضيف حسابات من اللوحة الرئيسية الأول.',
+      connErr: 'تعذّر الاتصال بالسيرفر.',
+      edTitle: 'إضافات وإعدادات الليدر', edHint: 'أي حاجة تحفظها هنا بتتطبّق على كل الحسابات التانية.',
+      search: 'ابحث في الإضافات...', save: 'حفظ وتطبيق على الكل', discard: 'تراجع', unsaved: 'فيه تعديلات لسه ماتحفظتش',
+      start: 'تشغيل', stop: 'إيقاف', forced: 'إجباري', pickPlugin: 'اختار إضافة من القايمة علشان تعدّل إعداداتها',
+      noOptions: 'الإضافة دي ملهاش إعدادات.', pickChannel: '— اختار —',
+      savedOk: 'اتحفظ ✅ — الحسابات التانية بتتحدّث دلوقتي.', wsErr: 'مفيش اتصال بالسيرفر، حاول تاني.', nothingToSave: 'مفيش تعديلات.'
+    },
+    en: {
+      subtitle: 'Accounts leader', back: 'Dashboard',
+      howTitle: 'How does the Leader work?',
+      howText: 'Pick one account as the Leader. Any add-ons you enable or change on the leader are copied automatically to all your other accounts (even running ones). Follower accounts always go back to the leader\'s add-on settings.',
+      leaderNow: 'Current leader', noLeader: 'No leader selected', noLeaderHint: 'Pick an account below to make it the leader.',
+      sync: 'Sync now', clear: 'Remove leader',
+      setLeader: 'Make leader', isLeader: 'Leader', follower: 'Follower',
+      running: 'Running', stopped: 'Stopped', inSync: 'In sync', outSync: 'Out of sync',
+      noPlugins: 'No add-ons enabled', more: n => `+${n} more`,
+      confirmSet: (name, n) => `Make "${name}" the leader?\n\nThe add-ons of ${n} account(s) will be replaced by the add-ons of "${name}".\nA backup of the old settings is saved to leader-backup.jsonl.\n\nContinue?`,
+      confirmSetNone: name => `Make "${name}" the leader? The other accounts will follow its add-ons. Continue?`,
+      confirmClear: 'Remove the leader? Accounts keep their current add-ons and become independent again.',
+      doneSet: n => `Leader set ✅ — ${n} account(s) updated.`, doneSync: n => n ? `Synced ✅ — ${n} account(s) updated.` : 'All accounts are already in sync ✅',
+      doneClear: 'Leader removed.', noAccounts: 'No accounts yet. Add accounts from the dashboard first.',
+      connErr: 'Could not reach the server.',
+      edTitle: 'Leader add-ons & settings', edHint: 'Anything you save here is applied to all the other accounts.',
+      search: 'Search add-ons...', save: 'Save & apply to all', discard: 'Discard', unsaved: 'Unsaved changes',
+      start: 'Start', stop: 'Stop', forced: 'Required', pickPlugin: 'Pick an add-on from the list to edit its settings',
+      noOptions: 'This add-on has no settings.', pickChannel: '— choose —',
+      savedOk: 'Saved ✅ — the other accounts are updating now.', wsErr: 'Not connected to the server, try again.', nothingToSave: 'No changes.'
+    }
+  }[lang]
+
+  document.documentElement.lang = lang
+  document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'
+  $('#subtitle').textContent = T.subtitle
+  $('#back').textContent = T.back
+  $('#howTitle').textContent = T.howTitle
+  $('#howText').textContent = T.howText
+  $('#bannerLabel').textContent = T.leaderNow
+  $('#syncBtn').textContent = T.sync
+  $('#clearBtn').textContent = T.clear
+  $('#edTitle').textContent = T.edTitle
+  $('#edHint').textContent = T.edHint
+  $('#edSearch').placeholder = T.search
+  $('#edSave').textContent = T.save
+  $('#edDiscard').textContent = T.discard
+  $('#edDirty').textContent = T.unsaved
+
+  // Add-on display names come from the same locale files the dashboard uses.
+  let names = {}
+  Promise.all(['en', lang].map(l => fetch(`/locales/${l}.json`).then(r => r.json()).catch(() => ({}))))
+    .then(([en, cur]) => { names = { ...en, ...cur }; if (state) render() })
+
+  let state = null
+
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag)
+    if (cls) e.className = cls
+    if (text != null) e.textContent = text   // names are always set via textContent (never parsed as HTML)
+    return e
+  }
+  const say = (text, kind) => { const m = $('#msg'); m.textContent = text || ''; m.className = 'msg ' + (kind || '') }
+
+  async function api(action, data = {}) {
+    try {
+      const r = await fetch('/leader-api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uuid, action, ...data }) })
+      if (r.status === 403) { location.href = '/signin.html'; return { r: 2 } }
+      return await r.json()
+    } catch { return { r: 1, error: T.connErr } }
+  }
+
+  function render() {
+    const { leaderId, accounts } = state
+    const leader = accounts.find(a => a.id === leaderId)
+
+    const banner = $('#banner')
+    banner.classList.toggle('none', !leader)
+    $('#bannerLabel').textContent = leader ? T.leaderNow : T.noLeaderHint
+    $('#bannerName').textContent = leader ? leader.name : T.noLeader
+    $('#syncBtn').classList.toggle('hide', !leader)
+    $('#clearBtn').classList.toggle('hide', !leader)
+
+    syncEditor()
+
+    const list = $('#list')
+    list.replaceChildren()
+    if (!accounts.length) { list.append(el('div', 'empty', T.noAccounts)); return }
+
+    // leader first, then the rest in their original order
+    const ordered = [...accounts].sort((a, b) => (b.id === leaderId) - (a.id === leaderId))
+    for (const a of ordered) {
+      const isLead = a.id === leaderId
+      const card = el('div', 'acc' + (isLead ? ' leader' : ''))
+
+      const top = el('div', 'top')
+      if (isLead) top.append(el('span', null, '👑'))
+      top.append(el('span', 'name', a.name))
+      top.append(el('span', 'pill ' + (a.running ? 'on' : 'off'), a.running ? T.running : T.stopped))
+      card.append(top)
+
+      const chips = el('div', 'chips')
+      if (!a.plugins.length) chips.append(el('span', 'none-txt', T.noPlugins))
+      a.plugins.slice(0, 6).forEach(k => chips.append(el('span', 'chip', names[k] || k)))
+      if (a.plugins.length > 6) chips.append(el('span', 'chip more', T.more(a.plugins.length - 6)))
+      card.append(chips)
+
+      const foot = el('div', 'foot')
+      if (isLead) foot.append(el('span', 'pill gold', T.isLeader))
+      else {
+        if (leader) foot.append(el('span', 'pill ' + (a.inSync ? 'on' : 'warn'), a.inSync ? T.inSync : T.outSync))
+        foot.append(el('div', 'sp'))
+        const btn = el('button', 'small ' + (leader ? 'ghost' : 'gold'), T.setLeader)
+        btn.onclick = () => setLeader(a)
+        foot.append(btn)
+      }
+      card.append(foot)
+      list.append(card)
+    }
+  }
+
+  async function load() {
+    const r = await api('state')
+    if (r.r === 0) { state = r; render() } else if (r.r !== 2) say(r.error || T.connErr, 'err')
+  }
+
+  async function setLeader(acc) {
+    const others = state.accounts.filter(a => a.id !== acc.id)
+    const ok = confirm(others.length ? T.confirmSet(acc.name, others.length) : T.confirmSetNone(acc.name))
+    if (!ok) return
+    say('')
+    const r = await api('setLeader', { leaderId: acc.id })
+    if (r.r === 0) { state = r; render(); say(T.doneSet(r.synced), 'ok') } else say(r.error || T.connErr, 'err')
+  }
+
+  $('#syncBtn').onclick = async () => {
+    say('')
+    const r = await api('sync')
+    if (r.r === 0) { state = r; render(); say(T.doneSync(r.synced), 'ok') } else say(r.error || T.connErr, 'err')
+  }
+  $('#clearBtn').onclick = async () => {
+    if (!confirm(T.confirmClear)) return
+    const r = await api('clear')
+    if (r.r === 0) { state = r; render(); say(T.doneClear, 'ok') } else say(r.error || T.connErr, 'err')
+  }
+
+  // ================= plugin editor (talks to the bot over the same websocket as the dashboard) =================
+  let ws = null, wsUsers = [], pluginList = [], channels = []
+  let draft = null, draftFor = null, draftBase = '', dirty = false, selKey = null
+
+  const wsUrl = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`
+  function connect() {
+    ws = new WebSocket(wsUrl)
+    ws.onmessage = ev => {
+      let msg; try { msg = JSON.parse(ev.data) } catch { return }
+      const [err, action, obj] = msg
+      if (Number(action) === 0 && err === 2) { location.href = '/signin.html'; return }
+      if (Number(action) === 18) channels = Array.isArray(obj?.[1]) ? obj[1] : []
+      if (Number(action) === 1 && err === 0) { wsUsers = obj[0] || []; pluginList = obj[1] || []; syncEditor() }
+    }
+    ws.onclose = () => setTimeout(connect, 3000)
+  }
+
+  const leaderRow = () => state && state.leaderId != null ? wsUsers.find(u => Number(u.id) === state.leaderId) : undefined
+  const setDirty = v => { dirty = v; $('#edDirty').classList.toggle('hide', !v) }
+
+  // Called whenever the leader or the server data changes; reloads the draft only when there are no unsaved edits.
+  function syncEditor() {
+    const row = leaderRow()
+    $('#editor').classList.toggle('hide', !row || !pluginList.length)
+    if (!row || !pluginList.length) { draft = null; draftFor = null; return }
+    const base = JSON.stringify(row.plugins ?? {})
+    if (draftFor !== row.id || (!dirty && base !== draftBase)) {
+      draft = structuredClone(row.plugins ?? {})
+      draftFor = row.id; draftBase = base; setDirty(false)
+      renderItems(); renderOpts()
+    }
+  }
+
+  const stateOf = p => Boolean(draft?.[p.key]?.state)
+
+  function renderItems() {
+    const q = $('#edSearch').value.trim().toLowerCase()
+    const box = $('#edItems'); box.replaceChildren()
+    pluginList.filter(p => !q || (names[p.key] || '').toLowerCase().includes(q) || p.key.toLowerCase().includes(q)).forEach(p => {
+      const it = el('div', 'pi' + (selKey === p.key ? ' sel' : ''))
+      const dot = el('span', 'dot' + (stateOf(p) ? ' on' : ''))
+      it.append(dot, el('span', 'nm', names[p.key] || p.key))
+      if (p.force) it.append(el('span', 'none-txt', T.forced))
+      else {
+        const b = el('button', 'small ' + (stateOf(p) ? 'bad' : ''), stateOf(p) ? T.stop : T.start)
+        b.onclick = e => {
+          e.stopPropagation()
+          draft[p.key] ??= {}
+          draft[p.key].state = !draft[p.key].state
+          setDirty(true); renderItems()
+        }
+        it.append(b)
+      }
+      it.onclick = () => { selKey = p.key; renderItems(); renderOpts() }
+      box.append(it)
+    })
+  }
+
+  function optionNode(o, store) {
+    const lab = key => names[key] || key
+    const val = () => store[o.key] ?? o.default
+    const set = v => { store[o.key] = v; setDirty(true) }
+    switch (o.type) {
+      case 'Label': return el('div', 'opt lbl', lab(o.key))
+      case 'Text': {
+        const w = el('div', 'opt'); w.append(el('label', 'l', lab(o.key)))
+        const i = el('input'); i.type = 'text'; i.value = val() ?? ''
+        i.oninput = () => set(i.value); w.append(i); return w
+      }
+      case 'Checkbox': {
+        const w = el('div', 'opt chk'), l = el('label')
+        const i = el('input'); i.type = 'checkbox'; i.checked = Boolean(val())
+        i.onchange = () => set(i.checked)
+        l.append(i, document.createTextNode(o.hideText ? '' : lab(o.key))); w.append(l); return w
+      }
+      case 'Select': {
+        const w = el('div', 'opt'); w.append(el('label', 'l', lab(o.key)))
+        const sel = el('select')
+        ;(o.selection || []).forEach((t, idx) => { const op = el('option', null, t); op.value = idx; sel.append(op) })
+        sel.value = String(val() ?? 0)
+        sel.onchange = () => set(Number(sel.value)); w.append(sel); return w
+      }
+      case 'Channel': {
+        const w = el('div', 'opt'); w.append(el('label', 'l', lab(o.key)))
+        const sel = el('select')
+        const none = el('option', null, T.pickChannel); none.value = ''; sel.append(none)
+        channels.forEach(c => { const op = el('option', null, c.name); op.value = c.id; sel.append(op) })
+        sel.value = val() ?? ''
+        sel.onchange = () => set(sel.value); w.append(sel); return w
+      }
+      case 'Slider': {
+        const w = el('div', 'opt'); w.append(el('label', 'l', lab(o.key)))
+        const i = el('input'); i.type = 'range'; i.min = 0; i.max = 100; i.value = val() ?? 0
+        const n = el('span', null, ' ' + i.value + '%')
+        i.oninput = () => { n.textContent = ' ' + i.value + '%'; set(Number(i.value)) }
+        w.append(i, n); return w
+      }
+      case 'Time': {
+        const w = el('div', 'opt'); w.append(el('label', 'l', lab(o.key)))
+        const i = el('input'); i.type = 'time'
+        const d = new Date(val()); if (!isNaN(d)) i.value = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')
+        i.onchange = () => { const [h, m] = (i.value || '00:00').split(':'); const t = new Date(); t.setHours(+h, +m, 0, 0); set(t.toISOString()) }
+        w.append(i); return w
+      }
+      case 'Table': {
+        const w = el('div', 'opt'), tb = el('table'), hr = el('tr')
+        ;(o.row || []).forEach(h => hr.append(el('th', null, h))); tb.append(hr)
+        const cols = (o.row || []).length || 1
+        for (let r = 0; r < (o.data || []).length; r += cols) {
+          const tr = el('tr')
+          o.data.slice(r, r + cols).forEach(cell => { const td = el('td'); td.append(optionNode(cell, store)); tr.append(td) })
+          tb.append(tr)
+        }
+        w.append(tb); return w
+      }
+      default: return document.createDocumentFragment()
+    }
+  }
+
+  function renderOpts() {
+    const box = $('#edOpts'); box.replaceChildren()
+    const p = pluginList.find(x => x.key === selKey)
+    if (!p) { box.append(el('div', 'ph', T.pickPlugin)); return }
+    if (!p.pluginOptions?.length) { box.append(el('div', 'ph', T.noOptions)); return }
+    box.append(el('h3', null, names[p.key] || p.key))
+    draft[p.key] ??= {}
+    p.pluginOptions.forEach(o => box.append(optionNode(o, draft[p.key])))
+  }
+
+  $('#edSearch').oninput = renderItems
+  $('#edDiscard').onclick = () => { setDirty(false); draftFor = null; syncEditor() }
+  $('#edSave').onclick = () => {
+    const row = leaderRow()
+    if (!row) return
+    if (!ws || ws.readyState !== 1) return say(T.wsErr, 'err')
+    const plugins = structuredClone(draft)
+    for (const k in plugins) if (!Object.keys(plugins[k]).length) delete plugins[k]
+    ws.send(JSON.stringify([0, 2, { ...row, plugins }]))
+    setDirty(false); say(T.savedOk, 'ok')
+    setTimeout(load, 1500)
+  }
+
+  if (!uuid) location.href = '/signin.html'
+  else { connect(); load(); setInterval(load, 5000) }
+})()
+</script>
+</body>
+</html>
