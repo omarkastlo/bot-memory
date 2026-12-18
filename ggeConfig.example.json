@@ -1,9 +1,9 @@
 {
-    "webPort" : "3002",
+    "webPort" : "3001",
     "fontPath" : "",
     "privateKey" : "",
     "cert" : "",
-    "signupToken" : "CHANGE_ME",
+    "signupToken" : "Eagles2026Signup",
     "discordToken" : "",
     "discordClientId" : "",
     "discordClientSecret" : "",
