@@ -11,6 +11,12 @@ if (require('node:worker_threads').isMainThread) {
                 type: "Text",
                 key: "gateDuration",
                 default: "6"
+            },
+            {
+                // Highest ruby price the bot may pay for ONE gate. 0 = never pay.
+                type: "Text",
+                key: "gateMaxRubies",
+                default: "450"
             }
         ]
     }
@@ -42,27 +48,72 @@ const ATTACK_MOVEMENT_TYPES = [0, 25, 31, 24, 29]
 const durationHours = pluginOptions.gateDuration == "12" ? 12 : 6
 const cdChoice = durationHours == 12 ? 1 : 0
 
+// Max rubies we accept to pay for one gate (0 = never pay)
+const maxRubies = Math.max(0, Number(pluginOptions.gateMaxRubies ?? 450) || 0)
+
 // Optional whitelist. Empty = every castle that gets attacked
 const castleWhiteList = String(pluginOptions.gateCastleIDs ?? "")
     .split(/[,\s;]+/)
     .map(e => Number(e))
     .filter(e => Number.isFinite(e) && e > 0)
 
-// ───────────────────────── Helpers ─────────────────────────
-// Open gate command ("mos"), sent directly so no change to protocols.js is needed
-const sendOpenGate = async (areaID, kingdomID, cd) => {
-    await sendXT("mos", JSON.stringify({ CID: areaID, KID: kingdomID, CD: cd }))
-    const [, result] = await waitForResult("mos", 1000 * 10)
-    return result
-}
+const MAX_ATTEMPTS = 3          // tries for one attack when the server does not answer / errors
+const RETRY_DELAY = 1000 * 3
+const FAIL_COOLDOWN = 1000 * 60 // after a failed/declined opening wait before trying again
 
-// castleID -> time (ms) when we last opened the gate (don't pay twice for the same gate)
+// ───────────────────────── Helpers ─────────────────────────
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+
+// castleID -> time (ms) of the last SUCCESSFUL opening / last failed try
 const lastOpened = new Map()
+const lastFailed = new Map()
 const busy = new Set()
 
 const recentlyOpened = castle => {
     const last = lastOpened.get(castle.id)
     return last !== undefined && Date.now() - last < (durationHours * 60 - 2) * 60 * 1000
+}
+const recentlyFailed = castle => {
+    const last = lastFailed.get(castle.id)
+    return last !== undefined && Date.now() - last < FAIL_COOLDOWN
+}
+
+// Opens the gate ("mos"). The game works in two steps when it costs rubies:
+//   1) we send the request            -> the server answers with the price (CC2T)
+//   2) we send it again with that price (and cmdID) to confirm the payment
+// Returns "opened" | "declined" | "failed"
+const tryOpen = async castle => {
+    const base = { CID: castle.id, KID: castle.kingdomID, CD: cdChoice }
+
+    await sendXT("mos", JSON.stringify(base))
+    const [obj, result] = await waitForResult("mos", 1000 * 10)
+    if (result != 0) {
+        console.warn("gateOpenFailed", castle.id, result)
+        return "failed"
+    }
+
+    const price = Number(obj?.CC2T)
+    if (!obj?.CC2T || !Number.isFinite(price))
+        return "opened"            // free opening, nothing to confirm
+
+    if (maxRubies <= 0 || price > maxRubies) {
+        console.warn("gatePriceTooHigh", castle.id, price, "max", maxRubies)
+        return "declined"
+    }
+    const rubies = Number(playerInfo.rubies)
+    if (Number.isFinite(rubies) && rubies < price) {
+        console.warn("gateNotEnoughRubies", castle.id, price, "have", rubies)
+        return "declined"
+    }
+
+    await sendXT("mos", JSON.stringify({ cmdID: "mos", ...base, CC2T: price }))
+    const [, result2] = await waitForResult("mos", 1000 * 10)
+    if (result2 != 0) {
+        console.warn("gatePaymentFailed", castle.id, result2)
+        return "failed"
+    }
+    console.log("gatePaid", castle.id, price)
+    return "opened"
 }
 
 const openGate = async castle => {
@@ -70,16 +121,23 @@ const openGate = async castle => {
         return
     busy.add(castle.id)
     try {
-        const result = await sendOpenGate(castle.id, castle.kingdomID, cdChoice)
-        if (result == 0) {
-            lastOpened.set(castle.id, Date.now())
-            console.log("gateOpened", castle.id, durationHours + "h")
+        for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+            let outcome = "failed"
+            try { outcome = await tryOpen(castle) }
+            catch (e) { console.warn("gateOpenError", castle.id, e?.message ?? e) }
+
+            if (outcome == "opened") {
+                lastOpened.set(castle.id, Date.now())
+                lastFailed.delete(castle.id)
+                console.log("gateOpened", castle.id, durationHours + "h")
+                return
+            }
+            if (outcome == "declined")
+                break
+            if (attempt < MAX_ATTEMPTS)
+                await sleep(RETRY_DELAY)
         }
-        else
-            console.warn("gateOpenFailed", castle.id, result)
-    }
-    catch (e) {
-        console.warn("gateOpenError", castle.id, e?.message ?? e)
+        lastFailed.set(castle.id, Date.now())
     }
     finally {
         busy.delete(castle.id)
@@ -108,7 +166,7 @@ movementEvents.on("outgoing", async (/** @type {import("../protocols.js").ClassT
     if (castleWhiteList.length > 0 && !castleWhiteList.includes(Number(castle.id)))
         return
 
-    if (recentlyOpened(castle))
+    if (recentlyOpened(castle) || recentlyFailed(castle))
         return
 
     await openGate(castle)
