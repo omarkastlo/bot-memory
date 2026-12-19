@@ -1,3 +1,7 @@
+// Castles the gate is opened for (taken from the "mos" captures: Great Empire, Burning Sands,
+// Ever Winter Glacier, Fire Peaks). Used automatically when the setting is left empty.
+const DEFAULT_CASTLE_IDS = "1598384,1599064,1599062,1533623"
+
 if (require('node:worker_threads').isMainThread) {
     module.exports = {
         pluginOptions: [
@@ -5,7 +9,7 @@ if (require('node:worker_threads').isMainThread) {
             {
                 type: "Text",
                 key: "gateCastleIDs",
-                default: ""
+                default: DEFAULT_CASTLE_IDS
             },
             {
                 type: "Text",
@@ -13,10 +17,10 @@ if (require('node:worker_threads').isMainThread) {
                 default: "6"
             },
             {
-                // Highest ruby price the bot may pay for ONE gate. 0 = never pay.
+                // Optional safety limit for ONE gate. Empty = pay whatever the game asks.
                 type: "Text",
                 key: "gateMaxRubies",
-                default: "450"
+                default: ""
             }
         ]
     }
@@ -48,18 +52,20 @@ const ATTACK_MOVEMENT_TYPES = [0, 25, 31, 24, 29]
 const durationHours = pluginOptions.gateDuration == "12" ? 12 : 6
 const cdChoice = durationHours == 12 ? 1 : 0
 
-// Max rubies we accept to pay for one gate (0 = never pay)
-const maxRubies = Math.max(0, Number(pluginOptions.gateMaxRubies ?? 450) || 0)
+// Highest price accepted for one gate. Empty / 0 = no limit (pay whatever the game asks)
+const maxRubies = Number(pluginOptions.gateMaxRubies) > 0 ? Number(pluginOptions.gateMaxRubies) : Infinity
 
-// Optional whitelist. Empty = every castle that gets attacked
-const castleWhiteList = String(pluginOptions.gateCastleIDs ?? "")
+// Castle IDs to protect. Empty setting -> the built-in list above
+const castleWhiteList = String(pluginOptions.gateCastleIDs || DEFAULT_CASTLE_IDS)
     .split(/[,\s;]+/)
     .map(e => Number(e))
     .filter(e => Number.isFinite(e) && e > 0)
 
-const MAX_ATTEMPTS = 3          // tries for one attack when the server does not answer / errors
-const RETRY_DELAY = 1000 * 3
-const FAIL_COOLDOWN = 1000 * 60 // after a failed/declined opening wait before trying again
+const MAX_ATTEMPTS = 5           // tries per attack (timeouts, server errors...)
+const RETRY_DELAY = 1000 * 2
+const REPLY_TIMEOUT = 1000 * 10
+const MAX_CONFIRMS = 3           // the price may change between quote and confirmation
+const FAIL_COOLDOWN = 1000 * 20  // after all attempts failed wait before the next attack event retries
 
 // ───────────────────────── Helpers ─────────────────────────
 const sleep = ms => new Promise(r => setTimeout(r, ms))
@@ -80,7 +86,23 @@ const waitMos = timeout => new Promise((resolve, reject) => {
     xtHandler.addListener("mos", handler)
 })
 
-// castleID -> time (ms) of the last SUCCESSFUL opening / last failed try
+// Sends one "mos" message and returns the server's answer. The listener is attached BEFORE sending.
+const ask = async payload => {
+    const reply = waitMos(REPLY_TIMEOUT)
+    reply.catch(() => { })
+    await sendXT("mos", JSON.stringify(payload))
+    return reply
+}
+
+// Only one gate operation at a time: the answers of two castles must never be mixed up.
+let queue = Promise.resolve()
+const inQueue = job => {
+    const run = queue.then(job, job)
+    queue = run.catch(() => { })
+    return run
+}
+
+// castleID -> time (ms) of the last SUCCESSFUL opening / last failed round
 const lastOpened = new Map()
 const lastFailed = new Map()
 const busy = new Set()
@@ -94,74 +116,71 @@ const recentlyFailed = castle => {
     return last !== undefined && Date.now() - last < FAIL_COOLDOWN
 }
 
-// Opens the gate ("mos"). The game works in two steps when it costs rubies:
-//   1) we send the request            -> the server answers with the price (CC2T)
-//   2) we send it again with that price (and cmdID) to confirm the payment
+const hasPrice = obj => obj?.CC2T !== undefined && obj?.CC2T !== null && Number.isFinite(Number(obj.CC2T))
+
+// One opening try. The game works in two steps when the gate costs rubies:
+//   1) we send the request             -> the server answers with the price (CC2T)
+//   2) we send it again with the price -> that confirms the payment
+// The price can come with a non-zero code, so the price is looked at BEFORE the code.
 // Returns "opened" | "declined" | "failed"
 const tryOpen = async castle => {
     const base = { CID: castle.id, KID: castle.kingdomID, CD: cdChoice }
 
-    const firstReply = waitMos(1000 * 10)
-    firstReply.catch(() => { })
-    await sendXT("mos", JSON.stringify(base))
-    const [obj, result] = await firstReply
+    let [obj, result] = await ask(base)
+
+    for (let confirm = 0; confirm < MAX_CONFIRMS && hasPrice(obj); confirm++) {
+        const price = Number(obj.CC2T)
+        if (price > maxRubies) {
+            console.warn(`gatePriceTooHigh castle=${castle.id} price=${price} max=${maxRubies}`)
+            return "declined"
+        }
+        const rubies = Number(playerInfo.rubies)
+        if (Number.isFinite(rubies) && rubies < price)
+            console.warn(`gateRubiesLow castle=${castle.id} price=${price} have=${rubies} (trying anyway)`)
+
+        console.info(`gateConfirm castle=${castle.id} price=${price}`)
+        ;[obj, result] = await ask({ cmdID: "mos", ...base, CC2T: price })
+    }
+
+    if (hasPrice(obj)) {
+        console.warn(`gatePaymentNotAccepted castle=${castle.id} code=${result} reply=${JSON.stringify(obj)}`)
+        return "failed"
+    }
     if (result != 0) {
-        console.warn("gateOpenFailed", castle.id, result)
+        console.warn(`gateOpenFailed castle=${castle.id} kingdom=${castle.kingdomID} code=${result} reply=${JSON.stringify(obj)}`)
         return "failed"
     }
-
-    const price = Number(obj?.CC2T)
-    if (!obj?.CC2T || !Number.isFinite(price))
-        return "opened"            // free opening, nothing to confirm
-
-    if (maxRubies <= 0 || price > maxRubies) {
-        console.warn("gatePriceTooHigh", castle.id, price, "max", maxRubies)
-        return "declined"
-    }
-    const rubies = Number(playerInfo.rubies)
-    if (Number.isFinite(rubies) && rubies < price) {
-        console.warn("gateNotEnoughRubies", castle.id, price, "have", rubies)
-        return "declined"
-    }
-
-    const secondReply = waitMos(1000 * 10)
-    secondReply.catch(() => { })
-    await sendXT("mos", JSON.stringify({ cmdID: "mos", ...base, CC2T: price }))
-    const [, result2] = await secondReply
-    if (result2 != 0) {
-        console.warn("gatePaymentFailed", castle.id, result2)
-        return "failed"
-    }
-    console.log("gatePaid", castle.id, price)
     return "opened"
 }
 
-const openGate = async castle => {
+const openGate = castle => {
     if (busy.has(castle.id))
         return
     busy.add(castle.id)
-    try {
-        for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-            let outcome = "failed"
-            try { outcome = await tryOpen(castle) }
-            catch (e) { console.warn("gateOpenError", castle.id, e?.message ?? e) }
+    return inQueue(async () => {
+        try {
+            for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+                let outcome = "failed"
+                try { outcome = await tryOpen(castle) }
+                catch (e) { console.warn(`gateOpenError castle=${castle.id} error=${e?.message ?? e}`) }
 
-            if (outcome == "opened") {
-                lastOpened.set(castle.id, Date.now())
-                lastFailed.delete(castle.id)
-                console.log("gateOpened", castle.id, durationHours + "h")
-                return
+                if (outcome == "opened") {
+                    lastOpened.set(castle.id, Date.now())
+                    lastFailed.delete(castle.id)
+                    console.log(`gateOpened castle=${castle.id} hours=${durationHours}`)
+                    return
+                }
+                if (outcome == "declined")
+                    break
+                if (attempt < MAX_ATTEMPTS)
+                    await sleep(RETRY_DELAY)
             }
-            if (outcome == "declined")
-                break
-            if (attempt < MAX_ATTEMPTS)
-                await sleep(RETRY_DELAY)
+            lastFailed.set(castle.id, Date.now())
         }
-        lastFailed.set(castle.id, Date.now())
-    }
-    finally {
-        busy.delete(castle.id)
-    }
+        finally {
+            busy.delete(castle.id)
+        }
+    })
 }
 
 // ───────────────────────── Main ─────────────────────────
@@ -181,7 +200,7 @@ movementEvents.on("outgoing", async (/** @type {import("../protocols.js").ClassT
     const kingdomID = movement.kingdomID
     const castle = castles.find(a => a.kingdomID == kingdomID && a.id == castleID)
     if (!castle)
-        return console.warn("castleNotFound", castleID)
+        return console.warn(`castleNotFound castle=${castleID} kingdom=${kingdomID}`)
 
     if (castleWhiteList.length > 0 && !castleWhiteList.includes(Number(castle.id)))
         return
