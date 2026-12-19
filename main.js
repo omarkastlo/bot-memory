@@ -19,6 +19,13 @@ const { EventEmitter } = require('node:stream')
 // if(process.platform === "win32")
 // require("node-prevent-sleep").enable()
 const events = new EventEmitter()
+// A failed promise somewhere (one bad account, one failed sync...) must never shut the whole bot down
+process.on('unhandledRejection', e => console.error('[unhandledRejection]', e))
+// Runs a side task (leader / defense sync) and only logs its error, so it can never break the main flow
+const safely = async (name, fn) => {
+  try { return await fn() }
+  catch (e) { console.error(`[${name}]`, e) }
+}
 
 
 const i18n = new I18n({
@@ -340,7 +347,7 @@ async function start() {
 
   const app = express()
   app.disable('x-powered-by')
-  app.use(['/admin.html', '/admin-api', '/leader.html', '/leader-api', '/notify-api', '/schedule-api', '/api'], (_, res, next) => {
+  app.use(['/admin.html', '/admin-api', '/leader.html', '/leader-api', '/defense.html', '/defense-api', '/notify-api', '/schedule-api', '/api'], (_, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('X-Frame-Options', 'SAMEORIGIN')
     res.setHeader('Referrer-Policy', 'no-referrer')
@@ -518,7 +525,7 @@ async function start() {
   app.get('/index.html', async (_, res, next) => {
     try {
       let html = (await fs.readFile('./website/build/index.html')).toString()
-      const tag = '<script src="/admin-link.js"></script><script src="/leader-link.js"></script><script src="/notify-link.js"></script><script src="/schedule-link.js"></script>'
+      const tag = '<script src="/admin-link.js"></script><script src="/leader-link.js"></script><script src="/defense-link.js"></script><script src="/notify-link.js"></script><script src="/schedule-link.js"></script>'
       if (!html.includes('admin-link.js'))
         html = html.includes('</body>') ? html.replace('</body>', tag + '</body>') : html + tag
       res.setHeader('Content-Type', 'text/html; charset=utf-8')
@@ -746,6 +753,7 @@ async function start() {
         worker.off('message', func)
       }
 
+      worker.once('exit', resolve) // worker died before "Started": do not wait forever
       worker.on('message', func)
     })
 
@@ -796,28 +804,109 @@ async function start() {
     return worker
   }
 
+  // >>> APPLY-QUEUE
+  // Changes coming from the leader / alliance defense are applied to the RUNNING bots one at a time, in the
+  // background (3 s apart, 45 s max per account). A slow or broken account can't freeze the others or the
+  // dashboard, and the game server isn't hit by every account re-logging in at the same second.
+  const APPLY_GAP_MS = 3000, APPLY_TIMEOUT_MS = 45000
+  const applyQueued = new Map()
+  let applyChain = Promise.resolve()
+  const queueApply = (uuid, oldUser, user) => {
+    if (user.state != 1 || botMap.get(user.id) == undefined || applyQueued.has(user.id))
+      return Promise.resolve()
+    applyQueued.set(user.id, { uuid, oldUser })
+    applyChain = applyChain.then(async () => {
+      const job = applyQueued.get(user.id)
+      applyQueued.delete(user.id)
+      let timer
+      try {
+        const worker = botMap.get(user.id)
+        if (!job || worker == undefined)
+          return
+        const fresh = getSpecificUser(job.uuid, { id: user.id })
+        if (fresh.state != 1)
+          return
+        await Promise.race([
+          pushPluginsToWorker(job.uuid, job.oldUser, fresh, worker),
+          new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), APPLY_TIMEOUT_MS) })
+        ])
+      } catch (e) {
+        console.warn(`[Apply] ${user.name}:`, e?.message ?? e)
+      } finally {
+        clearTimeout(timer)
+      }
+      await new Promise(resolve => setTimeout(resolve, APPLY_GAP_MS))
+    })
+    return Promise.resolve()
+  }
+  // <<< APPLY-QUEUE
+
   const notifyOwner = uuid =>
     loggedInUsers[uuid]?.forEach(({ ws }) => {
       try { ws.send(JSON.stringify([ErrorType.Success, ActionType.GetUsers, [getUser(uuid), plugins.filter(e => !e.hidden)]])) } catch { }
     })
 
+  // Alliance defense: admin-chosen plugins forced on the accounts that joined (or on all accounts).
+  let defense
+
+  // Safety: if the leader or the defense system fails to load, the bots and the dashboard keep working without it.
+  const disabledApi = name => () => (_, res) =>
+    res.status(503).send(JSON.stringify({ r: 1, error: `${name} is unavailable right now.` }))
+
   // Leader system: one account leads, all the other accounts of the same owner follow its plugins.
-  const leader = require('./leader.js')({
-    userDatabase,
-    fs: require('node:fs'),
-    isBlocked,
-    recordFail,
-    getUser,
-    notifyOwner,
-    // used when the leader's plugins are copied to a follower that is currently running
-    applyPlugins: async (uuid, oldUser, user) => {
-      const worker = botMap.get(user.id)
-      if (user.state != 1 || worker == undefined)
-        return
-      await pushPluginsToWorker(uuid, oldUser, user, worker)
+  let leader
+  try {
+    leader = require('./leader.js')({
+      userDatabase,
+      afterSync: uuid => defense?.syncAll(uuid, false),
+      fs: require('node:fs'),
+      // This API needs a valid random uuid, so it must not use the login IP block
+      // (behind a proxy everybody shares one IP and the whole site would get locked out).
+      isBlocked: () => false,
+      recordFail: () => { },
+      getUser,
+      notifyOwner,
+      // used when the leader's plugins are copied to a follower that is currently running (queued, one by one)
+      applyPlugins: async (uuid, oldUser, user) => queueApply(uuid, oldUser, user)
+    })
+  } catch (e) {
+    console.error('[Leader] failed to load, leader system is disabled:', e)
+    leader = {
+      handler: disabledApi('Leader'),
+      getLeaderId: () => undefined,
+      isLeader: () => false,
+      leaderPluginsFor: () => undefined,
+      syncFollowers: async () => 0
     }
-  })
+  }
   app.post('/leader-api', bodyParser.json(), leader.handler({ botMap }))
+
+  try {
+    defense = require('./defense.js')({
+      userDatabase,
+      isBlocked: () => false,
+      recordFail: () => { },
+      getUser,
+      notifyOwner,
+      notifications,
+      getPlugins: () => plugins,
+      applyPlugins: async (uuid, oldUser, user) => {
+        // a plugin that is new for this account must restart the bot, otherwise it would not start until the next restart
+        for (const key of Object.keys(user.plugins ?? {}))
+          oldUser.plugins[key] ??= { state: false }
+        // applied in the background, one account at a time
+        return queueApply(uuid, oldUser, user)
+      }
+    })
+  } catch (e) {
+    console.error('[Defense] failed to load, alliance defense is disabled:', e)
+    defense = {
+      handler: disabledApi('Alliance defense'),
+      overridePlugins: () => undefined,
+      syncAll: async () => 0
+    }
+  }
+  app.post('/defense-api', bodyParser.json(), defense.handler({ botMap }))
 
   const users = getUser()
   for (let i = 0; i < users.length; i++) {
@@ -837,6 +926,7 @@ async function start() {
 
     if (user.state != 0)
       createBot(user.uuid, user)
+        .catch(e => console.error(`[${user.name}] failed to start:`, e?.message ?? e))
   }
 
   const wss = new WebSocketServer({ noServer: true })
@@ -927,7 +1017,8 @@ async function start() {
         }
         case ActionType.AddUser: {
           addUser(uuid, new User(obj))
-          await leader.syncFollowers(uuid, false)
+          await safely('Leader', () => leader.syncFollowers(uuid, false))
+          await safely('Defense', () => defense.syncAll(uuid, false))
           refreshUsers()
           break
         }
@@ -955,6 +1046,10 @@ async function start() {
           const leaderPlugins = leader.leaderPluginsFor(uuid, incoming.id)
           if (leaderPlugins)
             incoming.plugins = leaderPlugins
+          // Alliance defense settings are forced on member accounts.
+          const defensePlugins = defense.overridePlugins(uuid, incoming.id, incoming.plugins)
+          if (defensePlugins)
+            incoming.plugins = defensePlugins
           let oldUser = getSpecificUser(uuid, incoming)
           let user = changeUser(uuid, incoming)
           if (user.state == 0) {
@@ -974,7 +1069,8 @@ async function start() {
 
           // The leader changed: copy its plugins to every follower.
           if (leader.isLeader(uuid, user.id))
-            await leader.syncFollowers(uuid, false)
+            await safely('Leader', () => leader.syncFollowers(uuid, false))
+          await safely('Defense', () => defense.syncAll(uuid, false))
 
           loggedInUsers[uuid]?.forEach(({ ws }) =>
             ws.send(JSON.stringify([ErrorType.Success, ActionType.GetUsers, [getUser(uuid), plugins.filter(e => !e.hidden)]])))

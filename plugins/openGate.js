@@ -17,9 +17,22 @@ if (require('node:worker_threads').isMainThread) {
     return
 }
 
-const { movementEvents, castles } = require("../protocols.js")
-const { botConfig, playerInfo, sendXT, waitForResult } = require("../ggeBot.js")
-const pluginOptions = botConfig.plugins[require("path").basename(__filename).slice(0, -3)] ?? {}
+// If anything this plugin needs is missing, it switches itself OFF instead of crashing the worker
+// (a crashing worker = the account restarts again and again and never gets in).
+let movementEvents, castles, botConfig, playerInfo, sendXT, waitForResult
+try {
+    ({ movementEvents, castles } = require("../protocols.js"));
+    ({ botConfig, playerInfo, sendXT, waitForResult } = require("../ggeBot.js"))
+}
+catch (e) {
+    console.warn("openGate disabled:", e?.message ?? e)
+    return
+}
+if (!movementEvents?.on || !castles || !botConfig || !playerInfo || !sendXT || !waitForResult) {
+    console.warn("openGate disabled: missing helpers in protocols.js / ggeBot.js")
+    return
+}
+const pluginOptions = botConfig.plugins?.[require("path").basename(__filename).slice(0, -3)] ?? {}
 
 // ───────────────────────── Constants ─────────────────────────
 // Same attack movement types used by stationOnHit
@@ -75,6 +88,7 @@ const openGate = async castle => {
 
 // ───────────────────────── Main ─────────────────────────
 movementEvents.on("outgoing", async (/** @type {import("../protocols.js").ClassTypes.Movement} */ movement) => {
+  try {
     if (!ATTACK_MOVEMENT_TYPES.includes(movement.type))
         return
     if (movement.targetOwner?.ownerID != playerInfo.playerID)
@@ -98,4 +112,8 @@ movementEvents.on("outgoing", async (/** @type {import("../protocols.js").ClassT
         return
 
     await openGate(castle)
+  }
+  catch (e) {
+    console.warn("gateHandlerError", e?.message ?? e)
+  }
 })
