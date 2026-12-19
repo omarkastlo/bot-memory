@@ -44,14 +44,19 @@ module.exports = ({ userDatabase, isBlocked = () => false, recordFail = () => { 
 
   // Used when a user saves an account: returns the plugins with the defense settings forced on (or undefined).
   const overridePlugins = (uuid, accountId, plugins) => {
-    const cfg = loadConfig()
-    if (!Object.keys(cfg.plugins).length || !isMember(cfg, uuid, accountId))
+    try {
+      const cfg = loadConfig()
+      if (!Object.keys(cfg.plugins).length || !isMember(cfg, uuid, accountId))
+        return undefined
+      return { ...(plugins ?? {}), ...structuredClone(cfg.plugins) }
+    } catch (e) {
+      console.warn('[Defense] overridePlugins failed:', e)
       return undefined
-    return { ...(plugins ?? {}), ...structuredClone(cfg.plugins) }
+    }
   }
 
   // Writes the defense settings into every member account (of one owner, or of everybody).
-  const syncAll = async (onlyUuid, notify = true) => {
+  const syncAllUnsafe = async (onlyUuid, notify = true) => {
     const cfg = loadConfig()
     if (!cfg.enabled || !Object.keys(cfg.plugins).length)
       return 0
@@ -81,6 +86,12 @@ module.exports = ({ userDatabase, isBlocked = () => false, recordFail = () => { 
         notifyOwner?.(uuid)
     }
     return changed
+  }
+
+  // Never throws: a problem here must not stop accounts from saving / starting.
+  const syncAll = async (onlyUuid, notify = true) => {
+    try { return await syncAllUnsafe(onlyUuid, notify) }
+    catch (e) { console.warn('[Defense] sync failed:', e); return 0 }
   }
 
   const userState = (uuid, isAdmin) => {

@@ -25,16 +25,16 @@ if (require('node:worker_threads').isMainThread) {
 
 // If anything this plugin needs is missing, it switches itself OFF instead of crashing the worker
 // (a crashing worker = the account restarts again and again and never gets in).
-let movementEvents, castles, botConfig, playerInfo, sendXT, waitForResult
+let movementEvents, castles, botConfig, playerInfo, sendXT, xtHandler
 try {
     ({ movementEvents, castles } = require("../protocols.js"));
-    ({ botConfig, playerInfo, sendXT, waitForResult } = require("../ggeBot.js"))
+    ({ botConfig, playerInfo, sendXT, xtHandler } = require("../ggeBot.js"))
 }
 catch (e) {
     console.warn("openGate disabled:", e?.message ?? e)
     return
 }
-if (!movementEvents?.on || !castles || !botConfig || !playerInfo || !sendXT || !waitForResult) {
+if (!movementEvents?.on || !castles || !botConfig || !playerInfo || !sendXT || !xtHandler?.addListener) {
     console.warn("openGate disabled: missing helpers in protocols.js / ggeBot.js")
     return
 }
@@ -64,6 +64,22 @@ const FAIL_COOLDOWN = 1000 * 60 // after a failed/declined opening wait before t
 // ───────────────────────── Helpers ─────────────────────────
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
+// Waits for the server's "mos" answer. The bot's own waitForResult is NOT used on purpose: it stops the
+// whole account worker after a few timeouts, and a missing answer must never be able to do that.
+const waitMos = timeout => new Promise((resolve, reject) => {
+    let timer
+    const handler = (data, result) => {
+        clearTimeout(timer)
+        xtHandler.removeListener("mos", handler)
+        resolve([Object(data), Number(result)])
+    }
+    timer = setTimeout(() => {
+        xtHandler.removeListener("mos", handler)
+        reject("TIMED_OUT")
+    }, timeout)
+    xtHandler.addListener("mos", handler)
+})
+
 // castleID -> time (ms) of the last SUCCESSFUL opening / last failed try
 const lastOpened = new Map()
 const lastFailed = new Map()
@@ -85,8 +101,10 @@ const recentlyFailed = castle => {
 const tryOpen = async castle => {
     const base = { CID: castle.id, KID: castle.kingdomID, CD: cdChoice }
 
+    const firstReply = waitMos(1000 * 10)
+    firstReply.catch(() => { })
     await sendXT("mos", JSON.stringify(base))
-    const [obj, result] = await waitForResult("mos", 1000 * 10)
+    const [obj, result] = await firstReply
     if (result != 0) {
         console.warn("gateOpenFailed", castle.id, result)
         return "failed"
@@ -106,8 +124,10 @@ const tryOpen = async castle => {
         return "declined"
     }
 
+    const secondReply = waitMos(1000 * 10)
+    secondReply.catch(() => { })
     await sendXT("mos", JSON.stringify({ cmdID: "mos", ...base, CC2T: price }))
-    const [, result2] = await waitForResult("mos", 1000 * 10)
+    const [, result2] = await secondReply
     if (result2 != 0) {
         console.warn("gatePaymentFailed", castle.id, result2)
         return "failed"
