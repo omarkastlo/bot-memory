@@ -5,7 +5,7 @@
 // copied to all the other accounts, and followers cannot keep their own plugin settings.
 //
 // Used by leader.html through POST /leader-api (any logged-in user, scoped to his own accounts).
-module.exports = ({ userDatabase, fs, isBlocked = () => false, recordFail = () => { }, getUser, applyPlugins, notifyOwner }) => {
+module.exports = ({ userDatabase, fs, isBlocked = () => false, recordFail = () => { }, getUser, applyPlugins, notifyOwner, afterSync }) => {
   userDatabase.exec(
     `CREATE TABLE IF NOT EXISTS "Leaders" (
       "uuid"\tTEXT PRIMARY KEY,
@@ -70,6 +70,9 @@ module.exports = ({ userDatabase, fs, isBlocked = () => false, recordFail = () =
       try { await applyPlugins(uuid, before, follower) }
       catch (e) { console.warn(`[Leader] Failed to apply plugins to ${follower.name}:`, e) }
     }
+
+    // let other systems (alliance defense) put their forced settings back on top
+    try { await afterSync?.(uuid) } catch (e) { console.warn('[Leader] afterSync failed:', e) }
 
     if (changed && notify)
       notifyOwner?.(uuid)

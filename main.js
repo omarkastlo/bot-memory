@@ -340,7 +340,7 @@ async function start() {
 
   const app = express()
   app.disable('x-powered-by')
-  app.use(['/admin.html', '/admin-api', '/leader.html', '/leader-api', '/notify-api', '/schedule-api', '/api'], (_, res, next) => {
+  app.use(['/admin.html', '/admin-api', '/leader.html', '/leader-api', '/defense.html', '/defense-api', '/notify-api', '/schedule-api', '/api'], (_, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('X-Frame-Options', 'SAMEORIGIN')
     res.setHeader('Referrer-Policy', 'no-referrer')
@@ -518,7 +518,7 @@ async function start() {
   app.get('/index.html', async (_, res, next) => {
     try {
       let html = (await fs.readFile('./website/build/index.html')).toString()
-      const tag = '<script src="/admin-link.js"></script><script src="/leader-link.js"></script><script src="/notify-link.js"></script><script src="/schedule-link.js"></script>'
+      const tag = '<script src="/admin-link.js"></script><script src="/leader-link.js"></script><script src="/defense-link.js"></script><script src="/notify-link.js"></script><script src="/schedule-link.js"></script>'
       if (!html.includes('admin-link.js'))
         html = html.includes('</body>') ? html.replace('</body>', tag + '</body>') : html + tag
       res.setHeader('Content-Type', 'text/html; charset=utf-8')
@@ -801,9 +801,13 @@ async function start() {
       try { ws.send(JSON.stringify([ErrorType.Success, ActionType.GetUsers, [getUser(uuid), plugins.filter(e => !e.hidden)]])) } catch { }
     })
 
+  // Alliance defense: admin-chosen plugins forced on the accounts that joined (or on all accounts).
+  let defense
+
   // Leader system: one account leads, all the other accounts of the same owner follow its plugins.
   const leader = require('./leader.js')({
     userDatabase,
+    afterSync: uuid => defense?.syncAll(uuid, false),
     fs: require('node:fs'),
     isBlocked,
     recordFail,
@@ -818,6 +822,26 @@ async function start() {
     }
   })
   app.post('/leader-api', bodyParser.json(), leader.handler({ botMap }))
+
+  defense = require('./defense.js')({
+    userDatabase,
+    isBlocked,
+    recordFail,
+    getUser,
+    notifyOwner,
+    notifications,
+    getPlugins: () => plugins,
+    applyPlugins: async (uuid, oldUser, user) => {
+      // a plugin that is new for this account must restart the bot, otherwise it would not start until the next restart
+      for (const key of Object.keys(user.plugins ?? {}))
+        oldUser.plugins[key] ??= { state: false }
+      const worker = botMap.get(user.id)
+      if (user.state != 1 || worker == undefined)
+        return
+      await pushPluginsToWorker(uuid, oldUser, user, worker)
+    }
+  })
+  app.post('/defense-api', bodyParser.json(), defense.handler({ botMap }))
 
   const users = getUser()
   for (let i = 0; i < users.length; i++) {
@@ -928,6 +952,7 @@ async function start() {
         case ActionType.AddUser: {
           addUser(uuid, new User(obj))
           await leader.syncFollowers(uuid, false)
+          await defense.syncAll(uuid, false)
           refreshUsers()
           break
         }
@@ -955,6 +980,10 @@ async function start() {
           const leaderPlugins = leader.leaderPluginsFor(uuid, incoming.id)
           if (leaderPlugins)
             incoming.plugins = leaderPlugins
+          // Alliance defense settings are forced on member accounts.
+          const defensePlugins = defense.overridePlugins(uuid, incoming.id, incoming.plugins)
+          if (defensePlugins)
+            incoming.plugins = defensePlugins
           let oldUser = getSpecificUser(uuid, incoming)
           let user = changeUser(uuid, incoming)
           if (user.state == 0) {
@@ -975,6 +1004,7 @@ async function start() {
           // The leader changed: copy its plugins to every follower.
           if (leader.isLeader(uuid, user.id))
             await leader.syncFollowers(uuid, false)
+          await defense.syncAll(uuid, false)
 
           loggedInUsers[uuid]?.forEach(({ ws }) =>
             ws.send(JSON.stringify([ErrorType.Success, ActionType.GetUsers, [getUser(uuid), plugins.filter(e => !e.hidden)]])))
