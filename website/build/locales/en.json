@@ -1,4 +1,6 @@
 {
+  "scanRadius": "Scan radius (max 50)",
+  "autoNearest": "Auto nearest protected alliance castle",
 	"startBanner": "Placing your issues on Github Issues or messaging me directly on Discord or email would be greatly appreciated.",
 	"ggeConfigGenerated": "ggeConfig.json has been generated.",
 	"couldntFindPrivateKey": "Could not find privateKey! Falling back to HTTP mode.",

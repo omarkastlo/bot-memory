@@ -97,6 +97,24 @@ const waitForCommanderAvailable = async (commanderWhitelist, filterCallback, sor
     return commanders.find(e => e.lordID == lordID)
 }
 
+/** Like waitForCommanderAvailable, but returns undefined instead of waiting. */
+const tryTakeCommander = async whitelist => {
+    const positions = [, 0, ""].includes(whitelist) ? null : String(whitelist).split(",").map(e => {
+        const [start, end] = e.split("-").map(Number)
+        return Array.from({ length: (end ?? start) - start + 1 }, (_, i) => start + i - 1)
+    }).flat()
+
+    if (commanders.length == 0)
+        commanders = Array.from((await waitForResult("gli", 1000 * 10))[0].C)
+            .map(e => new Lord(e))
+
+    const lord = commanders.find(e =>
+        (!positions || positions.includes(e.lordPosition)) && !usedCommanders.includes(e.lordID))
+    if (lord)
+        useCommander(lord.lordID)
+    return lord
+}
+
 /**
  * @callback filterCallback
  * @param {import("../protocols.js").ClassTypes.Lord}
@@ -108,6 +126,7 @@ const waitForCommanderAvailable = async (commanderWhitelist, filterCallback, sor
 module.exports = {
     movementEvents,
     waitForCommanderAvailable,
+    tryTakeCommander,
     useCommander,
     freeCommander
 }

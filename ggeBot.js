@@ -135,6 +135,7 @@ const waitForResult = (key, timeout, func) => new Promise((resolve, reject) => {
 
         xtHandler.removeListener(key, helperFunction)
         clearInterval(timer)
+        timedOut = 0
         resolve([Object(data), Number(_result)])
     }
 

@@ -64,6 +64,12 @@ async function barronHit(type, kingdomID, options, maxLevel) {
     const sendHit = async () => {
         const commander = await waitForCommanderAvailable(options.commanderWhiteList)
         const hasShieldMadiens = commander.getEffects(type).AttackSupportUnits
+        let target
+        const markCooling = () => {
+            if (!target) return
+            target.timeSinceRequest = Date.now()
+            target.extraData[2] = 5400
+        }
         try {
             const attackInfo = await waitToAttack(async () => {
                 let index = -1
@@ -100,6 +106,7 @@ async function barronHit(type, kingdomID, options, maxLevel) {
                     return
 
                 const areaInfo = areas[index]
+                target = areaInfo
                 const level = getLevel(areaInfo.extraData[1], kingdomID)
 
                 const attackerMeleeTroops = []
@@ -250,7 +257,8 @@ async function barronHit(type, kingdomID, options, maxLevel) {
                 freeCommander(commander.lordID)
                 return false
             }
-            
+
+            markCooling()
             console.info("hittingTargetAttack", KingdomID[kingdomID], ' ', 'C', attackInfo.AAM.UM.L.VIS + 1, ' ', attackInfo.AAM.M.TA[1], ':', attackInfo.AAM.M.TA[2], " ", pretty(Math.round(1000000000 * Math.abs(Math.max(0, attackInfo.AAM.M.TT - attackInfo.AAM.M.PT))), 's'), "tillImpactAttack")
             return true
         } catch (e) {
@@ -278,6 +286,7 @@ async function barronHit(type, kingdomID, options, maxLevel) {
                 case "LORD_IS_USED":
                     useCommander(commander.lordID)
                 case "COOLING_DOWN":
+                    if (e === "COOLING_DOWN") markCooling()
                 case "TIMED_OUT":
                 case "MISSING_UNITS":
                 case "ATTACK_TOO_MANY_UNITS":
@@ -289,7 +298,24 @@ async function barronHit(type, kingdomID, options, maxLevel) {
         }
     }
 
+    let lastRefresh = Date.now()
+
     while (true) {
+        // تحديث قائمة الأبراج كل 10 دقايق، مع الحفاظ على الترتيب من الأقرب
+        if (Date.now() - lastRefresh > 10 * 60 * 1000) {
+            try {
+                areas = (await ClientCommands.getAreaInfo(kingdomID,
+                    castle.areaInfo.x - 50, castle.areaInfo.y - 50,
+                    castle.areaInfo.x + 50, castle.areaInfo.y + 50))
+                    .areaInfo.filter(ai => ai.type == type).sort((a, b) =>
+                        (Math.pow(castle.areaInfo.x - a.x, 2) + Math.pow(castle.areaInfo.y - a.y, 2)) -
+                        (Math.pow(castle.areaInfo.x - b.x, 2) + Math.pow(castle.areaInfo.y - b.y, 2)))
+                lastRefresh = Date.now()
+            } catch (e) {
+                console.warn(e)
+            }
+        }
+
         if (!options.useTimeSkips && !options.upgradeTowers) {
             let minimumTimeTillHit = 5 * 1000 + Date.now()
 
@@ -309,6 +335,7 @@ async function barronHit(type, kingdomID, options, maxLevel) {
         }
 
         while (await sendHit());
+        await new Promise(r => setTimeout(r, 5000).unref())
     }
 }
 

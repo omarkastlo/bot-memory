@@ -5,12 +5,12 @@ if (require('node:worker_threads').isMainThread) {
             {
                 type: "Text",
                 key: "attackDelaySeconds",
-                default: "4.5"
+                default: "7"
             },
             {
                 type: "Text",
                 key: "attackDelayRandomizationSeconds",
-                default: "2.5"
+                default: "3"
             },
             {
                 type: "Text",
@@ -269,8 +269,11 @@ const waitToAttack = callback => new Promise(async (resolve, reject) => {
         alreadyRunning = true
         while (attacks?.length > 0) {
             try {
-                const baseDelay = parseInt(pluginOptions.attackDelaySeconds)
-                const variance = parseInt(pluginOptions.attackDelayRandomizationSeconds)
+                // أقل تأخير 5 ثواني حتى لو الإعداد فاضي أو صغير
+                const base = parseFloat(pluginOptions.attackDelaySeconds)
+                const extra = parseFloat(pluginOptions.attackDelayRandomizationSeconds)
+                const baseDelay = Number.isFinite(base) ? Math.max(5, base) : 7
+                const variance = Number.isFinite(extra) ? Math.max(0, extra) : 3
                 const naturalDelay = boxMullerRandom(baseDelay * 1000, (baseDelay + variance) * 1000, 1)
 
                 console.debug("attackDelayAttack", naturalDelay)
@@ -285,6 +288,8 @@ const waitToAttack = callback => new Promise(async (resolve, reject) => {
                     console.warn("failedToHandleAttack", innerError)
                     console.error(innerError)
                 }
+                // استراحة بعد أي محاولة فاشلة بدل إعادة المحاولة فورًا
+                await sleep(5000)
             }
         }
         alreadyRunning = false
