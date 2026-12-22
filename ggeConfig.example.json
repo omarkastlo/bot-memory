@@ -8,6 +8,9 @@
     "discordClientId" : "",
     "discordClientSecret" : "",
     "timeoutMultiplier" : 1,
-    "secondsTillRestartBot" : 10,
+    "secondsTillRestartBot" : 30,
+    "minRequestIntervalMs" : 700,
+    "minAttackIntervalSeconds" : 10,
+    "attackRandomSeconds" : 4,
     "debug" : false
 }

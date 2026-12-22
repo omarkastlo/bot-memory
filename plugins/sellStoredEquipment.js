@@ -3,20 +3,28 @@ if (require('node:worker_threads').isMainThread)
 
 const { events, xtHandler, sendXT } = require('../ggeBot')
 const gems = require("../items/gems.json")
-const sellGems = e => {
+const pause = () => new Promise(r => setTimeout(r, 1500 + Math.random() * 1500))
+// يمنع تداخل دورتين بيع لو الدورة اللي قبلها لسه شغالة
+let sellingGems = false
+let sellingEquipment = false
+const sellGems = async e => {
+    if (sellingGems) return
+    sellingGems = true
     let gemsSold = 0
-    Array.from(e.GEM).forEach(([id, amount]) => {
+    for (const [id, amount] of Array.from(e.GEM)) {
         const gem = gems.find(e => e.gemID == id)
         if(gem.setID != undefined)
-            return
+            continue
 
         for (let i = 0; i < amount; i++) {
             sendXT("sge", JSON.stringify({GID:gem.gemID,RGEM:0,LFID:-1}))
             gemsSold++
+            await pause()
         }
-    })
+    }
 
     console.log(gemsSold, 'gemsSold')
+    sellingGems = false
 }
 const equipmentType = {
     unique : 0,
@@ -48,19 +56,23 @@ class Equipment {
     }
 }
 
-const sellEquipment = e => {
+const sellEquipment = async e => {
+    if (sellingEquipment) return
+    sellingEquipment = true
     let equipmentSold = 0
-    Array.from(e.I).map(e => new Equipment(e)).forEach(equipment => {
+    for (const equipment of Array.from(e.I).map(e => new Equipment(e))) {
         if([equipmentType.relic, equipmentType.heroRelic, equipmentType.unique, equipmentType.heroUnique]
             .includes(equipment.rarity))
-            return
+            continue
         if(equipment.setID != -1)
-            return
+            continue
 
         sendXT("seq", JSON.stringify({EID:equipment.id, LID:-1, EX:0, LFID:-1}))
         equipmentSold++
-    })
+        await pause()
+    }
     console.log("equipmentSold", equipmentSold)
+    sellingEquipment = false
 }
 
 events.on("load", () => {

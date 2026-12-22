@@ -7,14 +7,22 @@ process.on("uncaughtException", console.error)
 const { getCallSites } = require("node:util")
 const EventEmitter = require("node:events")
 const path = require("node:path")
-const { RateLimiter } = require("limiter")
 const WebSocket = require("ws")
 const { I18n } = require("i18n")
 const ggeConfig = require("./ggeConfig.json")
 const ActionType = require("./actions.json")
 const err = require("./err.json")
 
-const limiter = new RateLimiter({ tokensPerInterval: 5, interval: "sec" })
+// تقليل السرعة: طلب واحد كل minRequestIntervalMs، وهجوم واحد كل minAttackIntervalSeconds (+ عشوائي)
+const minRequestIntervalMs = ggeConfig.minRequestIntervalMs ?? 700
+const minAttackIntervalMs = (ggeConfig.minAttackIntervalSeconds ?? 10) * 1000
+const attackRandomMs = (ggeConfig.attackRandomSeconds ?? 4) * 1000
+const pause = ms => new Promise(r => setTimeout(r, Math.max(0, ms)))
+let sendQueue = Promise.resolve()
+let attackQueue = Promise.resolve()
+let lastSendAt = 0
+let nextAttackAt = 0
+let bannedUntil = 0
 const events = new EventEmitter()
 const xtHandler = new EventEmitter()
 const i18n = new I18n({
@@ -64,9 +72,31 @@ async function sendXT(cmdName, paramObj) {
     try {
     console.debug(cmdName, JSON.parse(paramObj))
     } catch {}
-    await limiter.removeTokens(1)
-    requestCount++
-    webSocket.send(`%xt%${botConfig.gameServer}%${cmdName}%1%${paramObj}%`)
+
+    const send = () => {
+        const turn = sendQueue.then(async () => {
+            await pause(lastSendAt + minRequestIntervalMs - Date.now())
+            if (bannedUntil)
+                return
+            lastSendAt = Date.now()
+            requestCount++
+            webSocket.send(`%xt%${botConfig.gameServer}%${cmdName}%1%${paramObj}%`)
+        })
+        sendQueue = turn.catch(() => { })
+        return turn
+    }
+
+    if (cmdName != "cra")
+        return send()
+
+    // كل الهجمات من كل البلجنز بتعدي من هنا، من غير ما توقف باقي الطلبات
+    const attack = attackQueue.then(async () => {
+        await pause(nextAttackAt - Date.now())
+        await send()
+        nextAttackAt = Date.now() + minAttackIntervalMs + Math.random() * attackRandomMs
+    })
+    attackQueue = attack.catch(() => { })
+    return attack
 }
 
 let importantErrors = 0
@@ -226,14 +256,14 @@ webSocket.onmessage = ({data : message}) => {
         }
     }
 }
-webSocket.onerror = () => {
+const onDisconnect = () => {
     events.emit("unload")
-    process.exit(0)
+    // وقت الباند: البوت يفضل مستني بدل ما main.js يعيد تشغيله ويسجل دخول تاني
+    if (!bannedUntil)
+        process.exit(0)
 }
-webSocket.onclose = () => {
-    events.emit("unload")
-    process.exit(0)
-}
+webSocket.onerror = onDisconnect
+webSocket.onclose = onDisconnect
 
 events.on("configModified", () => console.log("botConfigReloaded"))
 
@@ -382,9 +412,16 @@ xtHandler.on("lli", async (obj, r) => {
     }
 
     if (err[r] == "IS_BANNED") {
-        console.log("retryLogin", obj.CD, "retryLoginSeconds")
-        console.log("retryLogin", (obj.RS / 60 / 60).toFixed(2), "retryLoginHours")
-        setTimeout(retry, obj.RS * 1000)
+        if (botConfig.internalWorker)
+            process.exit(0)
+
+        // مدة الباند + دقيقة أمان (ساعة لو السيرفر مبعتش المدة)
+        const seconds = Number(obj.RS) > 0 ? Number(obj.RS) + 60 : 60 * 60
+        const waitMs = Math.min(seconds * 1000, 2 ** 31 - 1)
+        bannedUntil = Date.now() + waitMs
+        console.log("retryLogin", (seconds / 60 / 60).toFixed(2), "retryLoginHours")
+        setTimeout(() => process.exit(0), waitMs)
+        webSocket.close()
         return
     }
 
