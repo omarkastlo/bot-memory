@@ -293,6 +293,42 @@ async function kingdomSendTroops(sourceKingdom, targetKingdom, sendTroops) {
 }
 
 
+// العثور على برج بيريموند: fnt (إحداثيات الهدف) ثم aci (بيانات الهدف)
+async function findBerimondTarget(castle) {
+    await sendXT("fnt", JSON.stringify({}))
+    const [found, findResult] = await waitForResult("fnt", 1000 * 10)
+    if (findResult != 0)
+        throw err[findResult] === "NO_WORLDMAPOBJECT_FOUND" ? "NO_WORLDMAPOBJECT_FOUND" : "TIMED_OUT"
+
+    // شكل رد fnt غير مؤكد، لذلك نقبل الصيغ المحتملة
+    const ai = found?.gaa?.AI?.[0]
+    const TX = Number(found?.TX ?? found?.X ?? ai?.[1])
+    const TY = Number(found?.TY ?? found?.Y ?? ai?.[2])
+    if (!Number.isFinite(TX) || !Number.isFinite(TY)) {
+        console.warn("[بيريموند] رد fnt غير معروف:", JSON.stringify(found))
+        throw "TIMED_OUT"
+    }
+
+    await sendXT("aci", JSON.stringify({
+        TX,
+        TY,
+        SX: castle.areaInfo.x,
+        SY: castle.areaInfo.y,
+        KID: kingdomID
+    }))
+    const [info, infoResult] = await waitForResult("aci", 1000 * 10)
+    if (infoResult != 0)
+        throw err[infoResult] ?? "TIMED_OUT"
+
+    const areaInfo = info?.gaa &&
+        new ClassTypes.ServerGetAreaInfo(info.gaa).areaInfo.find(e => e.x == TX && e.y == TY)
+    if (!areaInfo) {
+        console.warn("[بيريموند] رد aci غير معروف:", JSON.stringify(info))
+        throw "TIMED_OUT"
+    }
+    return areaInfo
+}
+
 const recruitTroops = castle => setCastle(castle, async () => {
     try {
         if (quit)
@@ -539,14 +575,7 @@ events.on("eventStart", async eventInfo => {
             })
         try {
             const attackInfo = await waitToAttack(async () => {
-                const getObj = await ClientCommands.getNextMapObject(type, kingdomID) //check if burning
-                const areaInfo = getObj.areaInfo
-                if (!areaInfo) {
-                    if (getObj.result !== undefined && err[getObj.result] === "NO_WORLDMAPOBJECT_FOUND") {
-                        throw "NO_WORLDMAPOBJECT_FOUND"
-                    }
-                    throw "TIMED_OUT"
-                }
+                const areaInfo = await findBerimondTarget(castle) //check if burning
                 const level = areaInfo.extraData[4]
 
                 const commanderStats = commander.getEffects(type)
