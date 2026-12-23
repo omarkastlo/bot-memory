@@ -320,8 +320,12 @@ async function findBerimondTarget(castle) {
     if (infoResult != 0)
         throw err[infoResult] ?? "TIMED_OUT"
 
-    const areaInfo = info?.gaa &&
-        new ClassTypes.ServerGetAreaInfo(info.gaa).areaInfo.find(e => e.x == TX && e.y == TY)
+    // في رد aci الحقل gaa.AI هو برج واحد (مصفوفة مسطحة) وليس قائمة أبراج
+    const gaa = info?.gaa
+    const areaInfo = Array.isArray(gaa?.AI) && new ClassTypes.ServerGetAreaInfo({
+        ...gaa,
+        AI: Array.isArray(gaa.AI[0]) ? gaa.AI : [gaa.AI]
+    }).areaInfo.find(e => e.x == TX && e.y == TY)
     if (!areaInfo) {
         console.warn("[بيريموند] رد aci غير معروف:", JSON.stringify(info))
         throw "TIMED_OUT"
