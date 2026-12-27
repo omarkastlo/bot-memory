@@ -242,6 +242,10 @@ xtHandler.on("gai", obj => {
 })
 let announced = false
 
+// الحد الأدنى للسرعة لكل الحسابات (غيّر الرقمين هنا لو عايز)
+const MIN_DELAY_SECONDS = 6
+const MIN_RANDOM_SECONDS = 3
+
 // رفض متوقع: البلجن نفسه بيتعامل معاه، فمش بنطبعه كتحذير أو خطأ
 const EXPECTED_REJECTIONS = [
     "COOLING_DOWN", "TIMED_OUT", "LORD_IS_USED", "MISSING_UNITS",
@@ -275,11 +279,12 @@ const waitToAttack = callback => new Promise(async (resolve, reject) => {
         alreadyRunning = true
         while (attacks?.length > 0) {
             try {
-                // أقل تأخير 4 ثواني، وقيمة فاضية أو غلط ترجع للافتراضي
+                // يتطبق على كل الحسابات أوتوماتيك: أقل تأخير 6 ثواني + عشوائية 3 ثواني،
+                // حتى لو المحفوظ في الإعدادات أقل (الأكبر بس بيتحترم)
                 const base = parseFloat(pluginOptions.attackDelaySeconds)
                 const extra = parseFloat(pluginOptions.attackDelayRandomizationSeconds)
-                const baseDelay = Number.isFinite(base) ? Math.max(4, base) : 6
-                const variance = Number.isFinite(extra) ? Math.max(0, extra) : 3
+                const baseDelay = Number.isFinite(base) ? Math.max(MIN_DELAY_SECONDS, base) : MIN_DELAY_SECONDS
+                const variance = Number.isFinite(extra) ? Math.max(MIN_RANDOM_SECONDS, extra) : MIN_RANDOM_SECONDS
                 const naturalDelay = boxMullerRandom(baseDelay * 1000, (baseDelay + variance) * 1000, 1)
 
                 console.debug("attackDelayAttack", naturalDelay)
