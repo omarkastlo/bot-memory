@@ -61,6 +61,8 @@ async function barronHit(type, kingdomID, options, maxLevel) {
         }
     }
 
+    let nextTower = 0
+
     const sendHit = async () => {
         const commander = await waitForCommanderAvailable(options.commanderWhiteList)
         const hasShieldMadiens = commander.getEffects(type).AttackSupportUnits
@@ -74,8 +76,19 @@ async function barronHit(type, kingdomID, options, maxLevel) {
             const attackInfo = await waitToAttack(async () => {
                 let index = -1
                 const timeSinceEpoch = Date.now()
-                for (let i = 0; i < areas.length; i++) {
+                // توزيع دوري على كل الأبراج: كل مرة نبدأ من البرج اللي بعد آخر برج اتضرب
+                const startAt = areas.length ? nextTower % areas.length : 0
+                for (let n = 0; n < areas.length; n++) {
+                    const i = (startAt + n) % areas.length
                     const areaInfo = areas[i]
+
+                    // برج عليه جيش في الطريق (حتى مع التخطي): روح للي بعده
+                    if (movements.find(movement =>
+                        movement.kingdomID == kingdomID &&
+                        movement.targetAttack.x == areaInfo.x && movement.targetAttack.y == areaInfo.y))
+                        continue
+
+                    const stillCooling = ((areaInfo.timeSinceRequest + areaInfo.extraData[2] * 1000) - timeSinceEpoch) > 0
                     const shouldUpgradeTower = options.upgradeTowers && getLevel(areaInfo.extraData[1], kingdomID) != maxLevel
                     const skipsPerTower = 7200
 
@@ -83,23 +96,23 @@ async function barronHit(type, kingdomID, options, maxLevel) {
                     const enoughSkips = haveEnoughSkips(skipsPerTower * movements.reduce((count, movement) =>
                         (movement.targetAttack.type == type ? count++ : count, count), 0) - coinSkips) || (recruitTroops && resources.coins > 25000)
 
-                    if (enoughSkips && (options.useTimeSkips || shouldUpgradeTower)) {
-                        try {
-                            await skipTarget(areaInfo)
+                    if (stillCooling) {
+                        // التخطي بس لو البرج فعلًا في تبريد
+                        if (enoughSkips && (options.useTimeSkips || shouldUpgradeTower)) {
+                            try {
+                                await skipTarget(areaInfo)
+                            }
+                            catch (e) {
+                                console.debug(e)
+                                continue
+                            }
                         }
-                        catch (e) {
-                            console.warn(e)
+                        else
                             continue
-                        }
                     }
-                    else if (((areaInfo.timeSinceRequest + areaInfo.extraData[2] * 1000) - timeSinceEpoch) > 0)
-                        continue
-                    else if (movements.find(movement =>
-                        movement.kingdomID == kingdomID &&
-                        movement.targetAttack.x == areaInfo.x && movement.targetAttack.y == areaInfo.y))
-                        continue
 
                     index = i
+                    nextTower = i + 1
                     break
                 }
                 if (index == -1)

@@ -5,7 +5,7 @@ if (require('node:worker_threads').isMainThread) {
             {
                 type: "Text",
                 key: "attackDelaySeconds",
-                default: "7"
+                default: "6"
             },
             {
                 type: "Text",
@@ -242,6 +242,12 @@ xtHandler.on("gai", obj => {
 })
 let announced = false
 
+// رفض متوقع: البلجن نفسه بيتعامل معاه، فمش بنطبعه كتحذير أو خطأ
+const EXPECTED_REJECTIONS = [
+    "COOLING_DOWN", "TIMED_OUT", "LORD_IS_USED", "MISSING_UNITS",
+    "CANT_START_NEW_ARMIES", "ATTACK_TOO_MANY_UNITS", "NO_MORE_TROOPS"
+]
+
 const limiter = new RateLimiter({ tokensPerInterval : 60 / (8 / 60) - 8, interval: "hour"})
 
 const waitToAttack = callback => new Promise(async (resolve, reject) => {
@@ -269,10 +275,10 @@ const waitToAttack = callback => new Promise(async (resolve, reject) => {
         alreadyRunning = true
         while (attacks?.length > 0) {
             try {
-                // أقل تأخير 5 ثواني حتى لو الإعداد فاضي أو صغير
+                // أقل تأخير 4 ثواني، وقيمة فاضية أو غلط ترجع للافتراضي
                 const base = parseFloat(pluginOptions.attackDelaySeconds)
                 const extra = parseFloat(pluginOptions.attackDelayRandomizationSeconds)
-                const baseDelay = Number.isFinite(base) ? Math.max(5, base) : 7
+                const baseDelay = Number.isFinite(base) ? Math.max(4, base) : 6
                 const variance = Number.isFinite(extra) ? Math.max(0, extra) : 3
                 const naturalDelay = boxMullerRandom(baseDelay * 1000, (baseDelay + variance) * 1000, 1)
 
@@ -284,12 +290,17 @@ const waitToAttack = callback => new Promise(async (resolve, reject) => {
                 await limiter.removeTokens(1)
                 await sleep(naturalDelay)
             } catch (innerError) {
-                if (innerError !== "NO_MORE_TROOPS") {
+                if (EXPECTED_REJECTIONS.includes(innerError)) {
+                    if (innerError !== "NO_MORE_TROOPS")
+                        console.debug("attackRejected", innerError)
+                }
+                else {
                     console.warn("failedToHandleAttack", innerError)
                     console.error(innerError)
                 }
-                // استراحة بعد أي محاولة فاشلة بدل إعادة المحاولة فورًا
-                await sleep(5000)
+                // استراحة قصيرة بعد الأخطاء غير المتوقعة بس
+                if (!EXPECTED_REJECTIONS.includes(innerError))
+                    await sleep(3000)
             }
         }
         alreadyRunning = false
