@@ -97,18 +97,28 @@ const troopBlackList = [277, 34, 35]
 
 let campRageNeeded = NaN
 
+const sleep = ms => new Promise(r => setTimeout(r, ms).unref())
+
+// الوقت الباقي على المعسكر بالثواني
+const remainingCooldown = areaInfo => {
+    areaInfo.timeSinceRequest ??= Date.now()
+    return Math.max(0, areaInfo.extraData[2] - (Date.now() - areaInfo.timeSinceRequest) / 1000)
+}
+
+// true: المعسكر جاهز، false: مفيش تخطي ولازم نستنى
 const skipTarget = async areaInfo => {
-    while (areaInfo.extraData[2] > 0) {
-        let skip = spendSkip(areaInfo.extraData[2])
+    while (remainingCooldown(areaInfo) > 0) {
+        let skip = spendSkip(remainingCooldown(areaInfo))
 
         if (skip == undefined)
-            throw new Error("couldntFindSkip")
+            return false
 
         const { result } = await ClientCommands.skipTarget(type, areaInfo.x, areaInfo.y, kingdomID, skip)
 
         if (result != 0)
             break
     }
+    return true
 }
 
 movementEvents.on("outgoing", async (/** @type {import("../../protocols.js").ClassTypes.Movement} */ movement) => {
@@ -203,11 +213,17 @@ events.on("eventStart", async ({ EID, EDID }) => {
     const { areaInfo } = await ClientCommands.getNextMapObject(type, kingdomID)
 
     while (!quit) {
+        // برا طابور الهجوم عشان الانتظار مايوقفش باقي الهجمات
+        if (!await skipTarget(areaInfo)) {
+            const seconds = Math.max(5, Math.ceil(remainingCooldown(areaInfo)))
+            console.info(`مفيش تخطي، هستنى ${seconds} ثانية`)
+            await sleep(seconds * 1000)
+            continue
+        }
+
         const commander = await waitForCommanderAvailable(pluginOptions.commanderWhiteList)
         try {
             const attackInfo = await waitToAttack(async () => {
-                await skipTarget(areaInfo)
-
                 const campInfo = classic ? nomadCampsClassic.find(obj => areaInfo.extraData[1] == obj.id) :
                     eventAutoScalingCamps.find(obj => areaInfo.extraData[6] == obj.eventAutoScalingCampID)
 
@@ -432,6 +448,8 @@ events.on("eventStart", async ({ EID, EDID }) => {
         } catch (e) {
             freeCommander(commander.lordID)
             console.warn(e)
+            if (e === "COOLING_DOWN")
+                await sleep(30000)
             switch (e) {
                 case "NO_MORE_TROOPS":
                     await new Promise(resolve => movementEvents.on("return", function self(/** @type {import("../../protocols.js").ClassTypes.Movement} */ movement) {

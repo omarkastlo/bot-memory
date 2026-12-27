@@ -87,18 +87,28 @@ const minTroopCount = 100
 const eventID = 72
 let nomadsPoints = 0
 
+const sleep = ms => new Promise(r => setTimeout(r, ms).unref())
+
+// الوقت الباقي على المعسكر بالثواني
+const remainingCooldown = areaInfo => {
+    areaInfo.timeSinceRequest ??= Date.now()
+    return Math.max(0, areaInfo.extraData[2] - (Date.now() - areaInfo.timeSinceRequest) / 1000)
+}
+
+// true: المعسكر جاهز، false: مفيش تخطي ولازم نستنى
 const skipTarget = async areaInfo => {
-    while (areaInfo.extraData[2] > 0) {
-        let skip = spendSkip(areaInfo.extraData[2])
+    while (remainingCooldown(areaInfo) > 0) {
+        let skip = spendSkip(remainingCooldown(areaInfo))
 
         if (skip == undefined)
-            throw new Error("couldntFindSkip")
+            return false
 
         const { result } = await ClientCommands.skipTarget(type, areaInfo.x, areaInfo.y, kingdomID, skip)
 
         if (result != 0)
             break
     }
+    return true
 }
 
 movementEvents.on("returning", (/** @type {import("../../protocols.js").ClassTypes.Movement} */ movement) => {
@@ -169,15 +179,25 @@ events.on("eventStart", async eventInfo => {
     quit = false
 
     while (!quit) {
+        // اختار أول معسكر جاهز (أو ينفع يتخطى) قبل ما ندخل طابور الهجوم
+        let areaInfo
+        for (let i = 0; i < areas.length && !areaInfo; i++) {
+            const camp = areas.shift()
+            areas.push(camp)
+            if (await skipTarget(camp))
+                areaInfo = camp
+        }
+
+        if (!areaInfo) {
+            const seconds = areas.length ? Math.max(5, Math.ceil(Math.min(...areas.map(remainingCooldown)))) : 60
+            console.info(`مفيش تخطي، هستنى ${seconds} ثانية`)
+            await sleep(seconds * 1000)
+            continue
+        }
+
         const commander = await waitForCommanderAvailable(pluginOptions.commanderWhiteList)
         try {
             const attackInfo = await waitToAttack(async () => {
-                const areaInfo = areas.shift()
-
-                areas.push(areaInfo)
-
-                await skipTarget(areaInfo)
-
                 const campInfo = classic ? nomadCampsClassic.find(obj => areaInfo.extraData[1] == obj.id) :
                     eventAutoScalingCamps.find(obj => areaInfo.extraData[5] == obj.eventAutoScalingCampID)
 
@@ -396,6 +416,8 @@ events.on("eventStart", async eventInfo => {
         } catch (e) {
             freeCommander(commander.lordID)
             console.warn(e)
+            if (e === "COOLING_DOWN")
+                await sleep(30000)
             switch (e) {
                 case "NO_MORE_TROOPS":
                     await new Promise(resolve => movementEvents.on("return", function self(/** @type {import("../../protocols.js").ClassTypes.Movement} */ movement) {
