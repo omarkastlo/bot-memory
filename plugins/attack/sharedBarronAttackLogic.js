@@ -33,6 +33,12 @@ async function barronHit(type, kingdomID, options, maxLevel) {
     const castle = castles.find(e => e.kingdomID == kingdomID &&
         [AreaType.externalKingdom, AreaType.mainCastle].includes(e.areaInfo.type))
 
+    // الحساب ملوش قلعة في المملكة دي: اقف بدل ما تلف على الفاضي
+    if (!castle) {
+        console.warn(`[${KingdomID[kingdomID]}] No castle in this kingdom`)
+        return
+    }
+
     do {
         try {
             var areas = (await ClientCommands.getAreaInfo(kingdomID,
@@ -44,6 +50,7 @@ async function barronHit(type, kingdomID, options, maxLevel) {
             break
         } catch (e) {
             console.warn(e)
+            await new Promise(r => setTimeout(r, 5000).unref())
         }
     } while (true)
 
