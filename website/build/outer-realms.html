@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eagles Bot — Outer Realms</title>
+<link rel="icon" href="/favicon.ico">
+<style>
+  :root{--bg:#0a0d1a;--card:#111632;--line:#232a52;--text:#e8ebff;--mute:#8b93c4;--accent:#7c8cff;--ok:#34d399;--bad:#f87171;--warn:#fbbf24;--gold:#f5c451}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 80% -10%,#161c44 0,var(--bg) 60%);color:var(--text);font-family:system-ui,"Segoe UI",Tahoma,Arial,sans-serif;min-height:100vh}
+  header{display:flex;align-items:center;gap:14px;padding:14px 22px;border-bottom:1px solid var(--line);background:rgba(10,13,26,.8);backdrop-filter:blur(12px);position:sticky;top:0;z-index:5}
+  header img{width:42px;height:42px;border-radius:12px}
+  header h1{margin:0;font-size:18px} header small{color:var(--mute);display:block;font-size:12px}
+  .sp{flex:1}
+  main{max-width:1100px;margin:0 auto;padding:22px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:18px}
+  h2{margin:0 0 8px;font-size:16px}
+  p{margin:0;color:var(--mute);font-size:14px;line-height:1.7}
+  button{background:var(--accent);color:#0a0d1a;border:0;border-radius:10px;padding:9px 14px;font-weight:700;cursor:pointer;font-size:13px;font-family:inherit}
+  button.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
+  button.bad{background:transparent;color:var(--bad);border:1px solid #6b2a2a}
+  button.gold{background:var(--gold);color:#2b1d00}
+  button.small{padding:6px 10px;font-size:12px}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  a{text-decoration:none}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .msg{min-height:20px;font-size:13px;margin:0 0 12px}
+  .msg.err{color:var(--bad)} .msg.ok{color:var(--ok)}
+  .banner{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-color:#5b4a16;background:linear-gradient(135deg,rgba(245,196,81,.12),transparent 70%),var(--card)}
+  .banner.none{border-color:var(--line);background:var(--card)}
+  .crown{font-size:30px;line-height:1}
+  .banner b{font-size:18px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+  .acc{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}
+  .acc.leader{border-color:var(--gold);box-shadow:0 0 0 1px rgba(245,196,81,.25),0 8px 26px rgba(245,196,81,.08)}
+  .acc .top{display:flex;align-items:center;gap:10px}
+  .acc .name{font-weight:800;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+  .pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;border:1px solid var(--line);white-space:nowrap}
+  .pill.on{color:var(--ok);border-color:#15664b} .pill.off{color:var(--mute)}
+  .pill.gold{color:var(--gold);border-color:#7a6220;background:#2a220c}
+  .pill.warn{color:var(--warn);border-color:#6b5316}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;min-height:26px}
+  .chip{font-size:12px;padding:3px 9px;border-radius:8px;border:1px solid #3a4590;color:#a9b4ff;background:#10163a}
+  .chip.more{color:var(--mute);border-color:var(--line);background:transparent}
+  .none-txt{color:var(--mute);font-size:12px}
+  .foot{display:flex;align-items:center;gap:8px;margin-top:auto}
+  .empty{color:var(--mute);padding:28px;text-align:center}
+  .hide{display:none!important}
+  /* plugin editor */
+  .editor{padding:0;overflow:hidden}
+  .ed-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 18px;border-bottom:1px solid var(--line)}
+  .ed-head h2{margin:0}
+  .ed-head small{color:var(--mute);font-size:12px;flex-basis:100%}
+  .ed-body{display:flex;min-height:380px;max-height:62vh}
+  .ed-list{width:40%;min-width:250px;border-inline-end:1px solid var(--line);display:flex;flex-direction:column;background:rgba(0,0,0,.18)}
+  .ed-list input[type=search]{margin:10px;width:calc(100% - 20px)}
+  .ed-items{overflow:auto;flex:1;padding:0 6px 8px}
+  .pi{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:10px;cursor:pointer;font-size:14px}
+  .pi:hover{background:rgba(124,140,255,.08)} .pi.sel{background:rgba(124,140,255,.16)}
+  .pi .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pi .dot{width:8px;height:8px;border-radius:50%;background:var(--line)} .pi .dot.on{background:var(--ok)}
+  .ed-opts{flex:1;overflow:auto;padding:18px}
+  .ed-opts .ph{color:var(--mute);text-align:center;margin-top:60px;font-size:14px}
+  .ed-opts h3{margin:0 0 12px;font-size:15px}
+  .opt{margin:10px 0}
+  .opt label.l{display:block;color:var(--mute);font-size:12px;margin-bottom:4px}
+  .opt.lbl{font-weight:700;color:#a9b4ff;font-size:13px;border-bottom:1px solid var(--line);padding-bottom:6px;margin-top:18px}
+  .opt.chk label{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
+  .opt input[type=text],.opt input[type=time],.opt select{width:100%;background:#0b1030;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px 11px;font-size:14px;font-family:inherit}
+  .opt input[type=range]{width:calc(100% - 50px);vertical-align:middle}
+  .opt table{width:100%;border-collapse:collapse} .opt td,.opt th{padding:6px;border-bottom:1px solid var(--line);font-size:13px}
+  .ed-foot{display:flex;align-items:center;gap:10px;padding:12px 18px;border-top:1px solid var(--line)}
+  .dirty{color:var(--warn);font-size:12px}
+  input[type=search]{background:#0b1030;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px 11px;font-size:14px;font-family:inherit}
+  @media(max-width:720px){.ed-body{flex-direction:column;max-height:none}.ed-list{width:100%;border-inline-end:0;border-bottom:1px solid var(--line);max-height:280px}}
+</style>
+<style>
+  .pill.blue{color:#a9b4ff;border-color:#3a4590}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px} @media(max-width:560px){.grid2{grid-template-columns:1fr}}
+  label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--mute)}
+  input.d{background:#0b1030;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:11px 12px;font:600 16px ui-monospace,Consolas,monospace;direction:ltr;text-align:center}
+  input.d.bad{border-color:#d44}
+  .big{font:700 clamp(30px,8vw,52px)/1.1 ui-monospace,Consolas,monospace;direction:ltr;text-align:center;margin:14px 0 6px;letter-spacing:2px}
+  .cen{text-align:center} .ent{font:600 18px ui-monospace,Consolas,monospace;direction:ltr}
+  .arow{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);font-size:14px}
+  .arow:last-child{border-bottom:0} .arow .nm{flex:1;direction:ltr;text-align:start;font-family:ui-monospace,Consolas,monospace;font-size:13px}
+  .arow.next{background:rgba(212,175,55,.10)} .box{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:12px;background:rgba(0,0,0,.18)}
+  pre.lg{margin:0;padding:10px 12px;font:12px/1.7 ui-monospace,Consolas,monospace;direction:ltr;white-space:pre-wrap;max-height:220px;overflow:auto;color:var(--mute)}
+</style>
+</head>
+<body>
+<header>
+  <img src="/eagle-logo.svg" alt="" onerror="this.style.display='none'">
+  <div><h1>Eagles Bot</h1><small id="subtitle"></small></div>
+  <div class="sp"></div>
+  <a href="/index.html"><button class="ghost small" id="back"></button></a>
+</header>
+<main>
+  <div id="msg" class="msg"></div>
+  <div class="card">
+    <h2 id="datesTitle"></h2>
+    <div class="grid2">
+      <label class="f"><span id="lStart"></span><input class="d" id="start" placeholder="YYYY-MM-DD" maxlength="10" autocomplete="off"></label>
+      <label class="f"><span id="lEnd"></span><input class="d" id="end" placeholder="YYYY-MM-DD" maxlength="10" autocomplete="off"></label>
+    </div>
+    <p id="rule" style="margin:12px 0 0"></p>
+  </div>
+
+  <div class="card cen">
+    <div class="row" style="justify-content:center;gap:10px"><span id="stPill" class="pill"></span><span id="accPill" class="pill blue"></span></div>
+    <div class="big" id="count">--:--:--:--</div>
+    <small id="cntLbl"></small>
+    <div style="margin:14px 0 4px"><small id="entLbl"></small></div>
+    <div class="ent" id="entry">—</div>
+    <div style="margin-top:18px"><button class="gold" id="trig"></button> <button class="ghost small" id="clear"></button></div>
+  </div>
+
+  <div class="card"><h2 id="schTitle"></h2><small id="schHint"></small><div class="box" id="sched" style="margin-top:10px"></div></div>
+  <div class="card"><h2 id="logTitle"></h2><div class="box"><pre class="lg" id="log"></pre></div></div>
+</main>
+<script>
+(() => {
+  const $ = s => document.querySelector(s)
+  const getCookie = n => (document.cookie.split('; ').find(c => c.startsWith(n + '=')) || '').split('=')[1]
+  const uuid = getCookie('uuid') || ''
+  const AR = (getCookie('lang') || 'ar').slice(0, 2) === 'ar'
+  const t = (ar, en) => AR ? ar : en
+  const T = {
+    sub: t('الممالك الخارجية — دخول أوتوماتيك', 'Outer Realms — auto entry'), back: t('رجوع للوحة', 'Back to dashboard'),
+    datesTitle: t('تواريخ الحدث', 'Event dates'), lStart: t('تاريخ البداية (Start Date)', 'Start Date'), lEnd: t('تاريخ النهاية (End Date)', 'End Date'),
+    rule: t('الدخول = (تاريخ النهاية − 24 ساعة) الساعة 01:29:00 صباحًا بتوقيت القاهرة. الحساب يبدأ تلقائيًا أول ما تكتب التاريخين.', 'Entry = (end date − 24h) at 01:29:00 Cairo time. It is calculated as soon as both dates are typed.'),
+    wait: t('في الانتظار', 'Waiting'), now: t('جاري الدخول الآن', 'Entering now'), done: t('تم الدخول', 'Done'), missed: t('فات الموعد', 'Missed'), none: t('لا يوجد موعد قادم', 'Nothing scheduled'),
+    cnt: t('الوقت المتبقي (يوم:ساعة:دقيقة:ثانية)', 'Time left (DD:HH:MM:SS)'), ent: t('موعد الدخول (القاهرة)', 'Entry time (Cairo)'),
+    trig: t('تشغيل يدوي فوري', 'Manual trigger now'), clear: t('مسح التواريخ', 'Clear dates'),
+    acc: n => t(`${n} حساب جاهز`, `${n} account(s) ready`),
+    schTitle: t('الجدول', 'Schedule'), schHint: t('بيتعدل من ملف outer_realms_schedule.json', 'Edit it in outer_realms_schedule.json'),
+    logTitle: t('السجل (وقت التنفيذ الفعلي)', 'Log (actual execution time)'),
+    confirm: n => t(`هتدخّل ${n} حساب دلوقتي. متأكد؟`, `Enter ${n} account(s) right now. Sure?`),
+    noAcc: t('لا يوجد حساب شغال ومفعّل عليه إضافة outerRealmsEnter.', 'No running account has the outerRealmsEnter plugin on.'),
+    admins: t('الصفحة دي للأدمن فقط.', 'This page is for admins only.'), connErr: t('تعذر الاتصال بالسيرفر.', 'Could not reach the server.'),
+    pill: { pending: t('منتظر', 'pending'), due: t('الآن', 'now'), done: t('تم', 'done'), missed: t('فات', 'missed') }
+  }
+  $('#subtitle').textContent = T.sub; $('#back').textContent = T.back; document.title = 'Eagles Bot — ' + T.sub
+  for (const [id, k] of [['datesTitle','datesTitle'],['lStart','lStart'],['lEnd','lEnd'],['rule','rule'],['cntLbl','cnt'],['entLbl','ent'],['trig','trig'],['clear','clear'],['schTitle','schTitle'],['schHint','schHint'],['logTitle','logTitle']])
+    $('#' + id).textContent = T[k]
+
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e }
+  const say = (text, kind) => { const m = $('#msg'); m.textContent = text || ''; m.className = 'msg ' + (kind || '') }
+  const fmtCairo = ts => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date(ts))
+  const pad = n => String(n).padStart(2, '0')
+  const dhms = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return `${pad(Math.floor(s / 86400))}:${pad(Math.floor(s % 86400 / 3600))}:${pad(Math.floor(s % 3600 / 60))}:${pad(s % 60)}` }
+  const validYMD = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s); if (!m) return false; const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); return d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] }
+
+  async function api(action, data = {}) {
+    try {
+      const r = await fetch('/outer-realms-api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uuid, action, ...data }) })
+      if (r.status === 403 && (await r.clone().json().catch(() => ({}))).r === 2) { location.href = '/signin.html'; return { r: 2 } }
+      return await r.json()
+    } catch { return { r: 1, error: T.connErr } }
+  }
+
+  let S = null, skew = 0, target = null, typing = false
+  const target_ = s => {
+    const m = s.manual && s.manual.entryTs && ['pending', 'due'].includes(s.manual.status) ? { ...s.manual, label: 'manual' } : null
+    return m || s.next
+  }
+  function render() {
+    if (!S) return
+    target = target_(S)
+    $('#accPill').textContent = T.acc(S.participants)
+    $('#entry').textContent = target ? fmtCairo(target.entryTs) : (S.manual?.entryTs ? fmtCairo(S.manual.entryTs) : '—')
+    if (!typing && S.manual) { $('#start').value = S.manual.start; $('#end').value = S.manual.end }
+    const box = $('#sched'); box.replaceChildren()
+    S.cycles.forEach(c => {
+      const row = el('div', 'arow' + (S.next && c.key === S.next.key ? ' next' : ''))
+      row.append(el('span', 'nm', `${c.start} → ${c.end}   |   ${fmtCairo(c.entryTs)}`),
+        el('span', 'pill ' + (c.status === 'done' ? 'on' : c.status === 'missed' ? 'off' : 'warn'), T.pill[c.status] || c.status))
+      box.append(row)
+    })
+    $('#log').textContent = S.log.length ? S.log.slice().reverse().join('\n') : '—'
+    tick()
+  }
+  function tick() {
+    if (!S) return
+    const nowMs = Date.now() + skew
+    const pill = $('#stPill')
+    if (S.entering) { pill.textContent = T.now; pill.className = 'pill on' }
+    else if (target && nowMs >= target.entryTs) { pill.textContent = T.now; pill.className = 'pill on' }
+    else if (target) { pill.textContent = T.wait; pill.className = 'pill warn' }
+    else if (S.manual && S.manual.status === 'done') { pill.textContent = T.done; pill.className = 'pill on' }
+    else if (S.manual && S.manual.status === 'missed') { pill.textContent = T.missed; pill.className = 'pill off' }
+    else { pill.textContent = T.none; pill.className = 'pill off' }
+    $('#count').textContent = target ? dhms(target.entryTs - nowMs) : '--:--:--:--'
+  }
+  const take = r => { if (r.r === 0) { S = r; skew = r.serverNow - Date.now(); render(); return true } say(r.error || T.connErr, 'err'); return false }
+
+  let deb = null
+  function onInput() {
+    typing = true
+    const a = $('#start').value.trim(), b = $('#end').value.trim()
+    $('#start').classList.toggle('bad', a.length === 10 && !validYMD(a)); $('#end').classList.toggle('bad', b.length === 10 && !validYMD(b))
+    clearTimeout(deb)
+    if (!validYMD(a) || !validYMD(b)) return
+    deb = setTimeout(async () => { say(''); const ok = take(await api('setDates', { start: a, end: b })); typing = !ok && typing; if (ok) typing = false }, 300)
+  }
+  $('#start').oninput = onInput; $('#end').oninput = onInput
+  $('#clear').onclick = async () => { say(''); $('#start').value = ''; $('#end').value = ''; typing = false; take(await api('clearDates')) }
+  $('#trig').onclick = async () => {
+    if (!S || !confirm(T.confirm(S.participants))) return
+    say(''); const r = await api('trigger'); if (take(r) && !r.triggered) say(T.noAcc, 'err')
+  }
+  async function load() {
+    const r = await api('state')
+    if (r.r === 1 && /Admins/.test(r.error || '')) { say(T.admins, 'err'); $('#trig').disabled = true; return false }
+    take(r); return true
+  }
+  if (!uuid) location.href = '/signin.html'
+  else load().then(ok => { if (ok) { setInterval(tick, 250); setInterval(() => { if (!typing) load() }, 5000) } })
+})()
+</script>
+</body>
+</html>

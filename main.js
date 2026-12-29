@@ -340,7 +340,7 @@ async function start() {
 
   const app = express()
   app.disable('x-powered-by')
-  app.use(['/admin.html', '/admin-api', '/leader.html', '/leader-api', '/defense.html', '/defense-api', '/notify-api', '/schedule-api', '/api'], (_, res, next) => {
+  app.use(['/admin.html', '/admin-api', '/leader.html', '/leader-api', '/defense.html', '/defense-api', '/outer-realms.html', '/outer-realms-api', '/notify-api', '/schedule-api', '/api'], (_, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('X-Frame-Options', 'SAMEORIGIN')
     res.setHeader('Referrer-Policy', 'no-referrer')
@@ -518,7 +518,7 @@ async function start() {
   app.get('/index.html', async (_, res, next) => {
     try {
       let html = (await fs.readFile('./website/build/index.html')).toString()
-      const tag = '<script src="/admin-link.js"></script><script src="/leader-link.js"></script><script src="/defense-link.js"></script><script src="/notify-link.js"></script><script src="/schedule-link.js"></script>'
+      const tag = '<script src="/admin-link.js"></script><script src="/leader-link.js"></script><script src="/defense-link.js"></script><script src="/outer-realms-link.js"></script><script src="/notify-link.js"></script><script src="/schedule-link.js"></script>'
       if (!html.includes('admin-link.js'))
         html = html.includes('</body>') ? html.replace('</body>', tag + '</body>') : html + tag
       res.setHeader('Content-Type', 'text/html; charset=utf-8')
@@ -842,6 +842,11 @@ async function start() {
     }
   })
   app.post('/defense-api', bodyParser.json(), defense.handler({ botMap }))
+
+  // Outer Realms: automatic entry at (end date - 24h) 01:29:00 Cairo time (see outerRealms.js)
+  const outerRealms = require('./outerRealms.js')({ userDatabase, isBlocked, recordFail, getUser, botMap })
+  app.post('/outer-realms-api', bodyParser.json(), outerRealms.handler())
+  outerRealms.start()
 
   const users = getUser()
   for (let i = 0; i < users.length; i++) {
