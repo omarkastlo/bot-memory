@@ -123,8 +123,8 @@ module.exports = ({
   const nextCycle = t => allCycles().find(c => ['pending', 'due'].includes(statusOf(c, t)))
 
   // ───────────── entering ─────────────
-  const participants = () =>
-    (getUser() ?? [])
+  const participants = ownerUuid =>
+    (getUser(ownerUuid) ?? [])
       .filter(u => !u.externalEvent && u.state == 1 && u.plugins?.[PLUGIN_KEY]?.state && botMap.get(u.id))
       .sort((a, b) => a.id - b.id)
 
@@ -172,7 +172,8 @@ module.exports = ({
 
   // ───────────── web api (admins only) ─────────────
   const send = (res, obj, status) => res.status(status ?? 200).send(JSON.stringify(obj))
-  const snapshot = () => {
+  // everybody may look; the log (names of other people's accounts) is for admins only
+  const snapshot = (isAdmin = true, ownerUuid) => {
     const t = now()
     const { enterTime } = readSchedule()
     const cycles = allCycles().map(c => ({ ...c, status: statusOf(c, t) }))
@@ -184,8 +185,8 @@ module.exports = ({
       manual: m ? { ...m, entryTs: mEntry, status: mEntry === null ? 'invalid' : statusOf({ key: `${m.start}_${m.end}`, entryTs: mEntry }, t) } : null,
       next, cycles,
       lastTriggeredCycleKey: state.lastTriggeredCycleKey, lastTriggeredAt: state.lastTriggeredAt,
-      participants: participants().length, entering: t < busyUntil,
-      log: (state.log ?? []).slice(-30)
+      isAdmin, participants: participants(isAdmin ? undefined : ownerUuid).length, entering: t < busyUntil,
+      log: isAdmin ? (state.log ?? []).slice(-30) : []
     }
   }
 
@@ -198,13 +199,15 @@ module.exports = ({
     const body = req.body ?? {}
     const who = typeof body.uuid === 'string' ? userDatabase.prepare('SELECT privilege FROM Users WHERE uuid = ?').get(body.uuid) : undefined
     if (!who) { recordFail(ip); return send(res, { r: 2, error: 'Not logged in.' }, 403) }
-    if (who.privilege !== 1) return send(res, { r: 1, error: 'Admins only.' }, 403)
+    const isAdmin = who.privilege === 1
+    const adminOnly = () => { if (!isAdmin) throw Object.assign(new Error('Admins only.'), { user: true }) }
 
     try {
       switch (body.action) {
         case 'state':
-          return send(res, snapshot())
+          return send(res, snapshot(isAdmin, body.uuid))
         case 'setDates': {
+          adminOnly()
           const { enterTime } = readSchedule()
           const start = String(body.start ?? '').trim(), end = String(body.end ?? '').trim()
           if (computeEntry(start, end, enterTime) === null)
@@ -214,10 +217,12 @@ module.exports = ({
           return send(res, snapshot())
         }
         case 'clearDates':
+          adminOnly()
           state.manual = null
           save()
           return send(res, snapshot())
         case 'trigger': {
+          adminOnly()
           const n = runEnter('manual trigger')
           return send(res, { ...snapshot(), triggered: n })
         }
@@ -225,6 +230,7 @@ module.exports = ({
           return send(res, { r: 1, error: 'Unknown action.' })
       }
     } catch (e) {
+      if (e?.user) return send(res, { r: 1, error: e.message }, 403)
       console.error('[OuterRealms]', e)
       return send(res, { r: 1, error: 'Server error.' }, 500)
     }

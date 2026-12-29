@@ -72,13 +72,7 @@
   }
 
   const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(place) } }
-  // the page is for admins only: ask the server first
-  fetch('/outer-realms-api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uuid: getCookie('uuid'), action: 'state' }) })
-    .then(r => r.json()).catch(() => ({}))
-    .then(res => {
-      if (res.r !== 0) return
-      new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true })
-      setInterval(schedule, 2000)
-      schedule()
-    })
+  new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true })
+  setInterval(schedule, 2000)
+  schedule()
 })()

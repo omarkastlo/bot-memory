@@ -117,7 +117,7 @@
   </div>
 
   <div class="card"><h2 id="schTitle"></h2><small id="schHint"></small><div class="box" id="sched" style="margin-top:10px"></div></div>
-  <div class="card"><h2 id="logTitle"></h2><div class="box"><pre class="lg" id="log"></pre></div></div>
+  <div class="card" id="logCard"><h2 id="logTitle"></h2><div class="box"><pre class="lg" id="log"></pre></div></div>
 </main>
 <script>
 (() => {
@@ -134,6 +134,7 @@
     cnt: t('الوقت المتبقي (يوم:ساعة:دقيقة:ثانية)', 'Time left (DD:HH:MM:SS)'), ent: t('موعد الدخول (القاهرة)', 'Entry time (Cairo)'),
     trig: t('تشغيل يدوي فوري', 'Manual trigger now'), clear: t('مسح التواريخ', 'Clear dates'),
     acc: n => t(`${n} حساب جاهز`, `${n} account(s) ready`),
+    viewOnly: t('عرض فقط — التواريخ والتشغيل اليدوي للأدمن.', 'View only — dates and manual trigger are for admins.'),
     schTitle: t('الجدول', 'Schedule'), schHint: t('بيتعدل من ملف outer_realms_schedule.json', 'Edit it in outer_realms_schedule.json'),
     logTitle: t('السجل (وقت التنفيذ الفعلي)', 'Log (actual execution time)'),
     confirm: n => t(`هتدخّل ${n} حساب دلوقتي. متأكد؟`, `Enter ${n} account(s) right now. Sure?`),
@@ -168,6 +169,11 @@
   function render() {
     if (!S) return
     target = target_(S)
+    // everybody can look; only admins can change dates or trigger
+    ;['#start', '#end'].forEach(id => { $(id).disabled = !S.isAdmin })
+    ;['#trig', '#clear', '#rule'].forEach(id => $(id).classList.toggle('hide', !S.isAdmin))
+    $('#logCard').classList.toggle('hide', !S.isAdmin)
+    if (!S.isAdmin) say(T.viewOnly)
     $('#accPill').textContent = T.acc(S.participants)
     $('#entry').textContent = target ? fmtCairo(target.entryTs) : (S.manual?.entryTs ? fmtCairo(S.manual.entryTs) : '—')
     if (!typing && S.manual) { $('#start').value = S.manual.start; $('#end').value = S.manual.end }
@@ -211,9 +217,7 @@
     say(''); const r = await api('trigger'); if (take(r) && !r.triggered) say(T.noAcc, 'err')
   }
   async function load() {
-    const r = await api('state')
-    if (r.r === 1 && /Admins/.test(r.error || '')) { say(T.admins, 'err'); $('#trig').disabled = true; return false }
-    take(r); return true
+    take(await api('state')); return true
   }
   if (!uuid) location.href = '/signin.html'
   else load().then(ok => { if (ok) { setInterval(tick, 250); setInterval(() => { if (!typing) load() }, 5000) } })
