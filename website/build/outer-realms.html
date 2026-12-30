@@ -77,6 +77,8 @@
 </style>
 <style>
   .pill.blue{color:#a9b4ff;border-color:#3a4590}
+  select.sel{background:#0b1030;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:10px 12px;font-family:inherit;font-size:15px}
+  .wrap{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px} @media(max-width:560px){.grid2{grid-template-columns:1fr}}
   label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--mute)}
   input.d{background:#0b1030;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:11px 12px;font:600 16px ui-monospace,Consolas,monospace;direction:ltr;text-align:center}
@@ -116,6 +118,17 @@
     <div style="margin-top:18px"><button class="gold" id="trig"></button> <button class="ghost small" id="clear"></button></div>
   </div>
 
+  <div class="card" id="customCard">
+    <h2 id="cuTitle"></h2><p id="cuHint" style="margin:0 0 12px"></p>
+    <div class="wrap">
+      <select class="sel" id="cuMode"></select>
+      <input class="d" id="cuDate" placeholder="YYYY-MM-DD" maxlength="10" style="width:150px" autocomplete="off">
+      <input class="d" id="cuTime" placeholder="HH:MM:SS" maxlength="8" style="width:130px" autocomplete="off">
+      <span class="wrap" id="cuAfter"><input class="d" id="cuH" placeholder="0" maxlength="3" style="width:70px"><span id="cuHl"></span><input class="d" id="cuM" placeholder="0" maxlength="3" style="width:70px"><span id="cuMl"></span></span>
+    </div>
+    <div style="margin-top:14px"><button id="cuSet"></button> <button class="ghost small" id="cuClear"></button></div>
+  </div>
+
   <div class="card"><h2 id="schTitle"></h2><small id="schHint"></small><div class="box" id="sched" style="margin-top:10px"></div></div>
   <div class="card" id="logCard"><h2 id="logTitle"></h2><div class="box"><pre class="lg" id="log"></pre></div></div>
 </main>
@@ -134,16 +147,21 @@
     cnt: t('الوقت المتبقي (يوم:ساعة:دقيقة:ثانية)', 'Time left (DD:HH:MM:SS)'), ent: t('موعد الدخول (القاهرة)', 'Entry time (Cairo)'),
     trig: t('تشغيل يدوي فوري', 'Manual trigger now'), clear: t('مسح التواريخ', 'Clear dates'),
     acc: n => t(`${n} حساب جاهز`, `${n} account(s) ready`),
+    cuTitle: t('تحديد موعد الدخول بنفسك', 'Set the entry time yourself'),
+    cuHint: t('الموعد المخصص بيمشي بدل الجدول لحد ما يتنفذ، وبعدها الجدول يكمل لوحده. الوقت بتوقيت القاهرة.', 'A custom time replaces the schedule until it has run, then the schedule continues. Times are Cairo time.'),
+    mToday: t('النهارده الساعة', 'Today at'), mAfter: t('بعد مدة من الآن', 'After a duration'), mDate: t('يوم جديد وساعة', 'A date and time'),
+    hrs: t('ساعة', 'h'), mins: t('دقيقة', 'min'), cuSet: t('تعيين الموعد', 'Set entry time'), cuClear: t('إلغاء الموعد المخصص', 'Cancel custom time'),
+    custom: t('موعد مخصص', 'custom'),
     viewOnly: t('عرض فقط — التواريخ والتشغيل اليدوي للأدمن.', 'View only — dates and manual trigger are for admins.'),
     schTitle: t('الجدول', 'Schedule'), schHint: t('بيتعدل من ملف outer_realms_schedule.json', 'Edit it in outer_realms_schedule.json'),
     logTitle: t('السجل (وقت التنفيذ الفعلي)', 'Log (actual execution time)'),
     confirm: n => t(`هتدخّل ${n} حساب دلوقتي. متأكد؟`, `Enter ${n} account(s) right now. Sure?`),
     noAcc: t('لا يوجد حساب شغال ومفعّل عليه إضافة outerRealmsEnter.', 'No running account has the outerRealmsEnter plugin on.'),
     admins: t('الصفحة دي للأدمن فقط.', 'This page is for admins only.'), connErr: t('تعذر الاتصال بالسيرفر.', 'Could not reach the server.'),
-    pill: { pending: t('منتظر', 'pending'), due: t('الآن', 'now'), done: t('تم', 'done'), missed: t('فات', 'missed') }
+    pill: { paused: t('موقوف', 'paused'), pending: t('منتظر', 'pending'), due: t('الآن', 'now'), done: t('تم', 'done'), missed: t('فات', 'missed') }
   }
   $('#subtitle').textContent = T.sub; $('#back').textContent = T.back; document.title = 'Eagles Bot — ' + T.sub
-  for (const [id, k] of [['datesTitle','datesTitle'],['lStart','lStart'],['lEnd','lEnd'],['rule','rule'],['cntLbl','cnt'],['entLbl','ent'],['trig','trig'],['clear','clear'],['schTitle','schTitle'],['schHint','schHint'],['logTitle','logTitle']])
+  for (const [id, k] of [['cuTitle','cuTitle'],['cuHint','cuHint'],['cuHl','hrs'],['cuMl','mins'],['cuSet','cuSet'],['cuClear','cuClear'],['datesTitle','datesTitle'],['lStart','lStart'],['lEnd','lEnd'],['rule','rule'],['cntLbl','cnt'],['entLbl','ent'],['trig','trig'],['clear','clear'],['schTitle','schTitle'],['schHint','schHint'],['logTitle','logTitle']])
     $('#' + id).textContent = T[k]
 
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e }
@@ -163,6 +181,8 @@
 
   let S = null, skew = 0, target = null, typing = false
   const target_ = s => {
+    const c = s.custom && ['pending', 'due'].includes(s.custom.status) ? { ...s.custom, label: 'custom' } : null
+    if (c) return c
     const m = s.manual && s.manual.entryTs && ['pending', 'due'].includes(s.manual.status) ? { ...s.manual, label: 'manual' } : null
     return m || s.next
   }
@@ -171,7 +191,7 @@
     target = target_(S)
     // everybody can look; only admins can change dates or trigger
     ;['#start', '#end'].forEach(id => { $(id).disabled = !S.isAdmin })
-    ;['#trig', '#clear', '#rule'].forEach(id => $(id).classList.toggle('hide', !S.isAdmin))
+    ;['#trig', '#clear', '#rule', '#customCard'].forEach(id => $(id).classList.toggle('hide', !S.isAdmin))
     $('#logCard').classList.toggle('hide', !S.isAdmin)
     if (!S.isAdmin) say(T.viewOnly)
     $('#accPill').textContent = T.acc(S.participants)
@@ -180,8 +200,8 @@
     const box = $('#sched'); box.replaceChildren()
     S.cycles.forEach(c => {
       const row = el('div', 'arow' + (S.next && c.key === S.next.key ? ' next' : ''))
-      row.append(el('span', 'nm', `${c.start} → ${c.end}   |   ${fmtCairo(c.entryTs)}`),
-        el('span', 'pill ' + (c.status === 'done' ? 'on' : c.status === 'missed' ? 'off' : 'warn'), T.pill[c.status] || c.status))
+      row.append(el('span', 'nm', c.source === 'custom' ? `⏰ ${T.custom}   |   ${fmtCairo(c.entryTs)}` : `${c.start} → ${c.end}   |   ${fmtCairo(c.entryTs)}`),
+        el('span', 'pill ' + (c.status === 'done' ? 'on' : c.status === 'missed' || c.status === 'paused' ? 'off' : 'warn'), T.pill[c.status] || c.status))
       box.append(row)
     })
     $('#log').textContent = S.log.length ? S.log.slice().reverse().join('\n') : '—'
@@ -210,6 +230,19 @@
     if (!validYMD(a) || !validYMD(b)) return
     deb = setTimeout(async () => { say(''); const ok = take(await api('setDates', { start: a, end: b })); typing = !ok && typing; if (ok) typing = false }, 300)
   }
+  // custom entry time
+  $('#cuMode').innerHTML = `<option value="today">${T.mToday}</option><option value="after">${T.mAfter}</option><option value="date">${T.mDate}</option>`
+  const modeUI = () => {
+    const m = $('#cuMode').value
+    $('#cuDate').classList.toggle('hide', m !== 'date'); $('#cuTime').classList.toggle('hide', m === 'after'); $('#cuAfter').classList.toggle('hide', m !== 'after')
+  }
+  $('#cuMode').onchange = modeUI; modeUI()
+  $('#cuSet').onclick = async () => {
+    say(''); const m = $('#cuMode').value
+    const data = { mode: m, time: $('#cuTime').value.trim(), date: $('#cuDate').value.trim(), hours: $('#cuH').value.trim(), minutes: $('#cuM').value.trim() }
+    take(await api('setEntry', data))
+  }
+  $('#cuClear').onclick = async () => { say(''); take(await api('clearEntry')) }
   $('#start').oninput = onInput; $('#end').oninput = onInput
   $('#clear').onclick = async () => { say(''); $('#start').value = ''; $('#end').value = ''; typing = false; take(await api('clearDates')) }
   $('#trig').onclick = async () => {

@@ -5,6 +5,8 @@
 // Accounts take part when they are running and have the "outerRealmsEnter" plugin switched on.
 //
 // Dates come from outer_realms_schedule.json and/or from the two date boxes of the page (outer-realms.html).
+// An admin can also set ONE custom entry time (today at HH:MM:SS / after N hours / a given date+time). While a
+// custom time is waiting it replaces the automatic schedule; after it ran the schedule continues.
 // The last executed cycle is saved (lastTriggeredCycleKey) so a restart never enters the same cycle twice.
 const fs = require('node:fs')
 
@@ -39,6 +41,7 @@ module.exports = ({
     ts = wall - offsetAt(ts)
     return ts
   }
+  const stamp = ts => { const p = parts(ts); return `${p.year}-${pad(p.month)}-${pad(p.day)} ${pad(p.hour)}:${pad(p.minute)}:${pad(p.second)}` }
   const clock = ts => { const p = parts(ts); return `${pad(p.hour)}:${pad(p.minute)}:${pad(p.second)}` }
   const parseYMD = s => {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s ?? '').trim())
@@ -89,7 +92,7 @@ module.exports = ({
     return scheduleCache
   }
 
-  let state = { lastTriggeredCycleKey: null, lastTriggeredAt: null, manual: null, log: [] }
+  let state = { lastTriggeredCycleKey: null, lastTriggeredAt: null, manual: null, custom: null, log: [] }
   try { state = { ...state, ...JSON.parse(fs.readFileSync(stateFile, 'utf8')) } } catch { }
   const save = () => { try { fs.writeFileSync(stateFile, JSON.stringify(state)) } catch (e) { console.warn('[OuterRealms] cannot save state:', e?.message ?? e) } }
   const log = text => {
@@ -112,6 +115,8 @@ module.exports = ({
         if (i >= 0) list[i] = manual; else list.push(manual)
       }
     }
+    const c = state.custom
+    if (c?.entryTs) list.push({ key: c.key, start: null, end: null, entryTs: c.entryTs, source: 'custom' })
     return list.sort((a, b) => a.entryTs - b.entryTs)
   }
 
@@ -120,7 +125,11 @@ module.exports = ({
       : t >= c.entryTs + GRACE_MS ? 'missed'
         : t >= c.entryTs ? 'due' : 'pending'
 
-  const nextCycle = t => allCycles().find(c => ['pending', 'due'].includes(statusOf(c, t)))
+  // a waiting custom time wins over the automatic schedule
+  const nextCycle = t => {
+    const open = allCycles().filter(c => ['pending', 'due'].includes(statusOf(c, t)))
+    return open.find(c => c.source === 'custom') ?? open[0]
+  }
 
   // ───────────── entering ─────────────
   const participants = ownerUuid =>
@@ -176,13 +185,17 @@ module.exports = ({
   const snapshot = (isAdmin = true, ownerUuid) => {
     const t = now()
     const { enterTime } = readSchedule()
-    const cycles = allCycles().map(c => ({ ...c, status: statusOf(c, t) }))
+    let cycles = allCycles().map(c => ({ ...c, status: statusOf(c, t) }))
+    const customOpen = cycles.some(c => c.source === 'custom' && ['pending', 'due'].includes(c.status))
+    if (customOpen)   // the schedule is on hold until the custom time ran
+      cycles = cycles.map(c => c.source !== 'custom' && ['pending', 'due'].includes(c.status) ? { ...c, status: 'paused' } : c)
     const next = cycles.find(c => ['pending', 'due'].includes(c.status)) ?? null
     const m = state.manual
     const mEntry = m ? computeEntry(m.start, m.end, enterTime) : null
     return {
       r: 0, serverNow: t, timezone: TZ, enterTime: enterTime.map(pad).join(':'),
       manual: m ? { ...m, entryTs: mEntry, status: mEntry === null ? 'invalid' : statusOf({ key: `${m.start}_${m.end}`, entryTs: mEntry }, t) } : null,
+      custom: state.custom ? { ...state.custom, status: statusOf(state.custom, t) } : null,
       next, cycles,
       lastTriggeredCycleKey: state.lastTriggeredCycleKey, lastTriggeredAt: state.lastTriggeredAt,
       isAdmin, participants: participants(isAdmin ? undefined : ownerUuid).length, entering: t < busyUntil,
@@ -220,6 +233,37 @@ module.exports = ({
           adminOnly()
           state.manual = null
           save()
+          return send(res, snapshot())
+        case 'setEntry': {
+          adminOnly()
+          const t = now()
+          let entryTs = null
+          if (body.mode === 'today') {
+            const hms = parseHMS(body.time), p = parts(t)
+            if (!hms) return send(res, { r: 1, error: 'Invalid time. Use HH:MM or HH:MM:SS.' })
+            entryTs = cairoToTs(p.year, p.month, p.day, ...hms)
+            if (entryTs <= t) return send(res, { r: 1, error: 'That time already passed today (Cairo). Use "after" or a date instead.' })
+          } else if (body.mode === 'after') {
+            const h = Number(body.hours || 0), m = Number(body.minutes || 0), total = h * 60 + m
+            if (!Number.isFinite(total) || h < 0 || m < 0 || total <= 0 || total > 14 * 24 * 60)
+              return send(res, { r: 1, error: 'Invalid duration (1 minute up to 14 days).' })
+            entryTs = Math.ceil((t + total * 60000) / 1000) * 1000
+          } else if (body.mode === 'date') {
+            const d = parseYMD(body.date), hms = parseHMS(body.time)
+            if (!d || !hms) return send(res, { r: 1, error: 'Invalid date/time. Use YYYY-MM-DD and HH:MM:SS.' })
+            entryTs = cairoToTs(d.y, d.mo, d.d, ...hms)
+            if (entryTs <= t) return send(res, { r: 1, error: 'That moment is in the past.' })
+          } else return send(res, { r: 1, error: 'Unknown mode.' })
+          state.custom = { key: `custom_${entryTs}`, entryTs, mode: body.mode }
+          save()
+          log(`custom entry time set: ${stamp(entryTs)} (Cairo)`)
+          return send(res, snapshot())
+        }
+        case 'clearEntry':
+          adminOnly()
+          state.custom = null
+          save()
+          log('custom entry time cleared')
           return send(res, snapshot())
         case 'trigger': {
           adminOnly()
